@@ -1098,7 +1098,7 @@ public class UssdAccessibilityService extends AccessibilityService {
             case MENU_PRINCIPAL:
 
                 if (norm.contains(KW_INTERNET) &&
-                        responder(root, "8")) {
+                        responder(root, "7")) {
 
                     estado = Estado.SUBMENU;
                 }

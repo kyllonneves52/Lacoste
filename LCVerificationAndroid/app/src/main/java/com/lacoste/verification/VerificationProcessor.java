@@ -87,7 +87,17 @@ public final class VerificationProcessor {
                     }
                 }
             } finally {
-                synchronized (VerificationProcessor.class) { deliveringQueue = false; }
+                boolean hasMore;
+                synchronized (VerificationProcessor.class) {
+                    deliveringQueue = false;
+                    hasMore = VerificationStore.pendingSms(app).length() > 0;
+                }
+                // Um SMS pode entrar enquanto o worker envia a fila anterior.
+                // Agenda novo ciclo para não deixar esse SMS parado até outro chegar.
+                if (hasMore) {
+                    new android.os.Handler(android.os.Looper.getMainLooper())
+                            .postDelayed(() -> retryQueued(app), 15000L);
+                }
             }
         }, "LCV-SMS-OUTBOX").start();
     }

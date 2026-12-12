@@ -344,6 +344,13 @@ public class MonitorService extends Service {
             return;
         }
 
+        if (Prefs.pedidoJaIniciado(ctx, pedidoId)) {
+            AppLog.add(ctx, TAG,
+                    "Pedido " + pedidoId + " já iniciou uma operação USSD anteriormente. "
+                            + "Não será reenviado automaticamente; necessita reconciliação.");
+            return;
+        }
+
         String tipo =
                 pedido.optString(
                         "tipo",
@@ -448,6 +455,7 @@ public class MonitorService extends Service {
             AppLog.add(ctx, TAG, "SIM definido pelo pedido: SIM " + simPreferencia);
         }
 
+        Prefs.marcarPedidoIniciado(ctx, pedidoId);
         processandoPedido = true;
 
         AppLog.add(
@@ -527,6 +535,7 @@ public class MonitorService extends Service {
             return;
         }
 
+        Prefs.marcarPedidoIniciado(ctx, pedidoId);
         processandoPedido = true;
 
         AppLog.add(
@@ -587,6 +596,7 @@ public class MonitorService extends Service {
                                 ctx,
                                 pedidoId
                         );
+                        Prefs.limparPedidoIniciado(ctx, pedidoId);
 
                         liberarProcessamentoDepois(
                                 ctx,
@@ -752,6 +762,7 @@ public class MonitorService extends Service {
                                 ctx,
                                 pedidoId
                         );
+                        Prefs.limparPedidoIniciado(ctx, pedidoId);
 
                         ApiClient.concluirPedido(
                                 ctx,
@@ -820,70 +831,32 @@ public class MonitorService extends Service {
 
                     @Override
                     public void onErro(String motivo) {
-
-                        if (tentativa
-                                < MAX_TENTATIVAS_ERRO) {
-
-                            final int proximaTentativa =
-                                    tentativa + 1;
-
-                            AppLog.add(
-                                    ctx,
-                                    TAG,
-                                    "Pedido "
-                                            + pedidoId
-                                            + ": erro tecnico ("
-                                            + motivo
-                                            + ") -- tentativa "
-                                            + proximaTentativa
-                                            + "/"
-                                            + MAX_TENTATIVAS_ERRO
-                                            + " em 6s..."
-                            );
-
-                            handler.postDelayed(
-                                    new Runnable() {
-
-                                        @Override
-                                        public void run() {
-
-                                            tentarTransferencia(
-                                                    ctx,
-                                                    pedidoId,
-                                                    numero,
-                                                    quantidadeMB,
-                                                    proximaTentativa
-                                            );
-                                        }
-                                    },
-                                    INTERVALO_RETRY_ERRO_MS
-                            );
-
-                            return;
-                        }
+                        // Nunca repetir automaticamente depois de a operação USSD
+                        // ter começado. O UssdTransferManager já tenta reconciliar
+                        // respostas ambíguas consultando o saldo. Se ainda não for
+                        // possível confirmar, parar aqui evita enviar os mesmos MB
+                        // duas ou mais vezes.
+                        String detalhe = motivo == null || motivo.trim().isEmpty()
+                                ? "Resultado da transferência não confirmado."
+                                : motivo;
 
                         AppLog.add(
                                 ctx,
                                 TAG,
-                                "Pedido "
-                                        + pedidoId
-                                        + ": falhou apos "
-                                        + MAX_TENTATIVAS_ERRO
-                                        + " tentativas: "
-                                        + motivo
+                                "Pedido " + pedidoId + ": sem repetição automática. "
+                                        + "Resultado a verificar: " + detalhe
                         );
 
                         ApiClient.falharPedido(
                                 ctx,
                                 pedidoId,
-                                motivo
+                                "Transferência não repetida por segurança. " + detalhe
                         );
 
                         ultimaFalhaPorPedido.put(
                                 pedidoId,
                                 System.currentTimeMillis()
                         );
-
                         liberarProcessamento();
                     }
                 }

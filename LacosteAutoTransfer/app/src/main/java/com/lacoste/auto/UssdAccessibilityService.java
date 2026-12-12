@@ -53,6 +53,7 @@ public class UssdAccessibilityService extends AccessibilityService {
     private static final String KW_PROPRIO_NUMERO_ALT = "nao estas permitido";
     private static final String KW_TRANSF_NAO_PERMITIDA = "nao permitida";
     private static final String KW_TRANSF_NAO_PERMITIDA2 = "transferencia de megas nao permitida";
+    private static final String KW_TRANSF_PERMITIDA = "transferencia permitida";
     private static final String KW_MINIMO_0_MB = "minimo de 0 mb";
     private static final String KW_MINIMO_0_MB_ALT = "ficar com um minimo";
 
@@ -947,6 +948,7 @@ public class UssdAccessibilityService extends AccessibilityService {
                 || norm.contains(KW_PROPRIO_NUMERO_ALT)
                 || norm.contains(KW_TRANSF_NAO_PERMITIDA)
                 || norm.contains(KW_TRANSF_NAO_PERMITIDA2)
+                || norm.contains(KW_TRANSF_PERMITIDA)
                 || norm.contains(KW_MINIMO_0_MB)
                 || norm.contains(KW_MINIMO_0_MB_ALT)
                 || norm.contains(KW_INTERNET)
@@ -1077,6 +1079,8 @@ public class UssdAccessibilityService extends AccessibilityService {
             return;
         }
 
+        // A resposta negativa exige reconciliação pelo saldo antes de qualquer
+        // nova tentativa. Não misturar este caso com a resposta positiva.
         if (norm.contains(KW_TRANSF_NAO_PERMITIDA)
                 || norm.contains(KW_TRANSF_NAO_PERMITIDA2)
                 || norm.contains(KW_MINIMO_0_MB)
@@ -1087,11 +1091,20 @@ public class UssdAccessibilityService extends AccessibilityService {
             clicarPorTexto(root, "ok");
             clicarPorTexto(root, "sim");
 
-            Log.w(TAG, "Transferencia nao permitida (minimo residual). Dialog fechado.");
-            finalizarComErro("TRANSFERENCIA_NAO_PERMITIDA_MINIMO_0MB");
+            Log.w(TAG, "Transferencia nao permitida; consultar saldo antes de decidir qualquer nova acao.");
+            finalizarComErro("ERRO_POS_NUMERO:TRANSFERENCIA_NAO_PERMITIDA");
             return;
         }
 
+        // A operadora confirmou que a transferencia foi permitida. Pela regra
+        // definida, isto significa MB enviados: concluir imediatamente, sem
+        // consultar saldo e sem passar pela rotina de reconciliacao.
+        if (norm.contains(KW_TRANSF_PERMITIDA)) {
+            clicarOK(root);
+            Log.i(TAG, "Operadora informou transferencia permitida; pedido concluido sem consulta de saldo.");
+            finalizarComSucesso(-1);
+            return;
+        }
 
         switch (estado) {
 

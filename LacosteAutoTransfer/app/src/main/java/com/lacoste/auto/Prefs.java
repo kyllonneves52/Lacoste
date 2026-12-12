@@ -22,6 +22,7 @@ public class Prefs {
     private static final String KEY_NUMERO_FIXO_SIM1 = "numero_fixo_sim1";
     private static final String KEY_NUMERO_FIXO_SIM2 = "numero_fixo_sim2";
     private static final String KEY_PEDIDOS_ENTREGUES = "pedidos_entregues_json";
+    private static final String KEY_PEDIDOS_INICIADOS = "pedidos_iniciados_json";
     private static final String KEY_SALDO_CREDITO_SIM1 = "saldo_credito_sim1";
     private static final String KEY_SALDO_CREDITO_SIM2 = "saldo_credito_sim2";
     private static final String KEY_SALDO_SIM1 = "saldo_sim1";
@@ -534,11 +535,54 @@ public class Prefs {
                             KEY_PEDIDOS_ENTREGUES,
                             mapa.toString()
                     )
-                    .apply();
+                    .commit();
 
         } catch (Exception e) {
             // Ignorar erro para não interromper o fluxo.
         }
+    }
+
+
+    /** Marca duravelmente que o USSD deste pedido já foi iniciado.
+     * Se o processo/app reiniciar antes de receber o resultado, o mesmo pedido
+     * não será enviado novamente às cegas.
+     */
+    public static synchronized void marcarPedidoIniciado(Context ctx, String pedidoId) {
+        if (pedidoId == null || pedidoId.trim().isEmpty()) return;
+        try {
+            JSONObject mapa = new JSONObject(sp(ctx).getString(KEY_PEDIDOS_INICIADOS, "{}"));
+            mapa.put(pedidoId, System.currentTimeMillis());
+            while (mapa.length() > MAX_PEDIDOS_GUARDADOS) {
+                String maisAntigo = null;
+                long menorTs = Long.MAX_VALUE;
+                Iterator<String> it = mapa.keys();
+                while (it.hasNext()) {
+                    String key = it.next();
+                    long ts = mapa.optLong(key, 0L);
+                    if (ts < menorTs) { menorTs = ts; maisAntigo = key; }
+                }
+                if (maisAntigo == null) break;
+                mapa.remove(maisAntigo);
+            }
+            sp(ctx).edit().putString(KEY_PEDIDOS_INICIADOS, mapa.toString()).commit();
+        } catch (Exception ignored) {}
+    }
+
+    public static synchronized boolean pedidoJaIniciado(Context ctx, String pedidoId) {
+        if (pedidoId == null || pedidoId.trim().isEmpty()) return false;
+        try {
+            JSONObject mapa = new JSONObject(sp(ctx).getString(KEY_PEDIDOS_INICIADOS, "{}"));
+            return mapa.has(pedidoId);
+        } catch (Exception e) { return false; }
+    }
+
+    public static synchronized void limparPedidoIniciado(Context ctx, String pedidoId) {
+        if (pedidoId == null || pedidoId.trim().isEmpty()) return;
+        try {
+            JSONObject mapa = new JSONObject(sp(ctx).getString(KEY_PEDIDOS_INICIADOS, "{}"));
+            mapa.remove(pedidoId);
+            sp(ctx).edit().putString(KEY_PEDIDOS_INICIADOS, mapa.toString()).commit();
+        } catch (Exception ignored) {}
     }
 
     public static boolean pedidoJaEntregue(

@@ -1150,11 +1150,16 @@ public class UssdTransferManager {
                                                     int saldoRestanteMB
                                             ) {
 
-                                                Prefs.setSaldo(
-                                                        ctx,
-                                                        sim,
-                                                        saldoRestanteMB
-                                                );
+                                                // -1 significa que a operadora confirmou a
+                                                // transferencia, mas nao forneceu saldo final.
+                                                // Preservar o ultimo saldo conhecido nesse caso.
+                                                if (saldoRestanteMB >= 0) {
+                                                    Prefs.setSaldo(
+                                                            ctx,
+                                                            sim,
+                                                            saldoRestanteMB
+                                                    );
+                                                }
 
                                                 Prefs.registrarTransferenciaUsada(
                                                         ctx,

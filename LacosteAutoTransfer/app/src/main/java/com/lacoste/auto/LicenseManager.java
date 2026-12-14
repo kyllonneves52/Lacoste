@@ -57,7 +57,15 @@ public class LicenseManager {
                     ultimoMotivo = "Pedido enviado para análise.";
                     cb.onResultado(true, "Pedido enviado para análise. ID: " + rid);
                 }
-            } catch (Exception e) { fail(context, cb, "Erro de rede: " + e.getMessage()); }
+            } catch (Exception e) {
+                String m = e.getMessage() == null ? "falha desconhecida" : e.getMessage();
+                if (m.toLowerCase(Locale.ROOT).contains("timeout") || m.toLowerCase(Locale.ROOT).contains("timed out")) {
+                    m = "Servidor não respondeu a tempo (timeout). O painel pode estar sobrecarregado — tente de novo em 30s.";
+                } else {
+                    m = "Erro de rede: " + m;
+                }
+                fail(context, cb, m);
+            }
         }).start();
     }
 
@@ -104,8 +112,8 @@ public class LicenseManager {
     private static JSONObject request(String us, String method, JSONObject b) throws Exception {
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(us).openConnection();
         c.setRequestMethod(method);
-        c.setConnectTimeout(15000);
-        c.setReadTimeout(15000);
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(20000);
         c.setRequestProperty("Content-Type", "application/json");
         c.setRequestProperty("Accept", "application/json");
         if (b != null) {

@@ -632,89 +632,33 @@ public class MonitorService extends Service {
                     @Override
                     public void onErro(String motivo) {
 
-                        String m =
-                                motivo == null
-                                        ? ""
-                                        : motivo.toLowerCase();
+                        String detalhe = motivo == null || motivo.trim().isEmpty()
+                                ? "Resultado da transferência de crédito não confirmado."
+                                : motivo;
 
-                        boolean definitivo =
-                                m.contains(
-                                        "saldo insuficiente"
-                                )
-                                || m.contains(
-                                        "numero invalido"
-                                )
-                                || m.contains(
-                                        "valor de credito invalido"
-                                )
-                                || m.contains(
-                                        "proprio numero"
-                                );
-
-                        if (definitivo
-                                || tentativa
-                                >= MAX_TENTATIVAS_ERRO) {
-
-                            AppLog.add(
-                                    ctx,
-                                    TAG,
-                                    "Pedido de credito "
-                                            + pedidoId
-                                            + ": falhou ("
-                                            + motivo
-                                            + ")"
-                            );
-
-                            ApiClient.falharPedido(
-                                    ctx,
-                                    pedidoId,
-                                    motivo
-                            );
-
-                            ultimaFalhaPorPedido.put(
-                                    pedidoId,
-                                    System.currentTimeMillis()
-                            );
-
-                            liberarProcessamento();
-
-                            return;
-                        }
-
-                        final int proximaTentativa =
-                                tentativa + 1;
-
+                        // Uma resposta de erro pode ocorrer depois de o USSD ter
+                        // iniciado a operação. Repetir automaticamente crédito
+                        // pode debitar/enviar duas vezes; deixar para reconciliação.
                         AppLog.add(
                                 ctx,
                                 TAG,
-                                "Pedido de credito "
-                                        + pedidoId
-                                        + ": erro tecnico ("
-                                        + motivo
-                                        + ") -- tentativa "
-                                        + proximaTentativa
-                                        + "/"
-                                        + MAX_TENTATIVAS_ERRO
-                                        + " em 6s..."
+                                "Pedido de credito " + pedidoId
+                                        + ": sem repeticao automatica por seguranca. "
+                                        + detalhe
                         );
 
-                        handler.postDelayed(
-                                new Runnable() {
-
-                                    @Override
-                                    public void run() {
-
-                                        tentarTransferenciaCredito(
-                                                ctx,
-                                                pedidoId,
-                                                numero,
-                                                valorMT,
-                                                proximaTentativa
-                                        );
-                                    }
-                                },
-                                INTERVALO_RETRY_ERRO_MS
+                        ApiClient.falharPedido(
+                                ctx,
+                                pedidoId,
+                                "Resultado do USSD de credito nao confirmado; "
+                                        + "nao repetir automaticamente. " + detalhe
                         );
+
+                        ultimaFalhaPorPedido.put(
+                                pedidoId,
+                                System.currentTimeMillis()
+                        );
+                        liberarProcessamento();
                     }
                 }
         );

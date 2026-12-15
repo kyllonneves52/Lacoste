@@ -18,7 +18,11 @@ public final class VerificationProcessor {
             double v = SmsParser.value(t);
             if (id.isEmpty() || v <= 0) return;
 
+            // Sem operadora identificável não existe correspondência segura com
+            // o modo voda/emola/todos. Guardamos o SMS localmente para diagnóstico,
+            // mas não o enviamos à API como provider="off".
             VerificationStore.rememberIncoming(c, id, v, prov, t, sender);
+            if (prov == null || prov.trim().isEmpty()) return;
 
             JSONObject pending = VerificationStore.pending(c);
             if (pending != null && System.currentTimeMillis() > pending.optLong("deadline", 0)) {
@@ -74,9 +78,14 @@ public final class VerificationProcessor {
                                         && SmsParser.normalizeId(pending.optString("paymentId", "")).equalsIgnoreCase(SmsParser.normalizeId(item.optString("paymentId", "")))
                                         && Math.abs(pending.optDouble("value", -1) - item.optDouble("amount", 0)) < 0.05;
                                 if (samePending && (response.optBoolean("stored") || "verified".equalsIgnoreCase(response.optString("status")))) VerificationStore.clearPending(app);
-                            } else if (response != null && response.optInt("httpStatus", 200) >= 400 && response.optInt("httpStatus", 200) < 500
-                                    && response.optInt("httpStatus", 200) != 401 && response.optInt("httpStatus", 200) != 403) {
-                                VerificationStore.removeQueuedSms(app, fingerprint);
+                            } else if (response != null && response.optInt("httpStatus", 200) >= 400
+                                    && response.optInt("httpStatus", 200) < 500
+                                    && response.optInt("httpStatus", 200) != 401
+                                    && response.optInt("httpStatus", 200) != 403) {
+                                // Não apagar um SMS por causa de uma resposta 4xx:
+                                // pode ser uma referência ainda não registada ou uma
+                                // indisponibilidade temporária de associação. Mantém
+                                // a cópia local para nova tentativa/diagnóstico.
                                 break;
                             }
                         } catch (Exception e) {

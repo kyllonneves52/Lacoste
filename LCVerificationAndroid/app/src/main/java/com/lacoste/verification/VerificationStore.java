@@ -27,10 +27,15 @@ public final class VerificationStore {
         return deviceId(c);
     }
 
-    public static void setToken(Context c, String x) { p(c).edit().putString("token", x == null ? "" : x).apply(); }
+    public static void setToken(Context c, String x) {
+        // commit() garante gravação imediata; o valor canónico continua no servidor
+        p(c).edit().putString("token", x == null ? "" : x).commit();
+    }
     public static String token(Context c) { return p(c).getString("token", ""); }
 
-    public static void setMbAndroidId(Context c, String x) { p(c).edit().putString("mb_android_id", x == null ? "" : x.trim()).apply(); }
+    public static void setMbAndroidId(Context c, String x) {
+        p(c).edit().putString("mb_android_id", x == null ? "" : x.trim()).commit();
+    }
     public static String mbAndroidId(Context c) { return p(c).getString("mb_android_id", ""); }
 
     public static void setPending(Context c, String id, String paymentId, double value, String provider, long deadline) {

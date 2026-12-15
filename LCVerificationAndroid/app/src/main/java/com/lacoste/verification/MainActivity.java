@@ -226,6 +226,9 @@ public class MainActivity extends Activity {
         sMb.addView(mbId);
         Button bAssoc = btn("Salvar e associar ao mainMB");
         sMb.addView(bAssoc);
+        Button bDesassoc = btn("Desassociar mainMB");
+        sMb.addView(bDesassoc);
+        sMb.addView(label("A associação fica gravada no servidor. Mesmo limpar cache ou reiniciar, o app recupera sozinho.", false));
         root.addView(sMb);
 
         financeSection = section("PAINEL FINANCEIRO");
@@ -297,6 +300,7 @@ public class MainActivity extends Activity {
         });
 
         bAssoc.setOnClickListener(v -> associar());
+        bDesassoc.setOnClickListener(v -> desassociar());
         bSms.setOnClickListener(v -> pedir());
         bNotif.setOnClickListener(v -> {
             try {
@@ -447,7 +451,7 @@ public class MainActivity extends Activity {
             return;
         }
         VerificationStore.setMbAndroidId(this, aid);
-        status.setText("Estado: a associar ao mainMB...");
+        status.setText("Estado: a associar ao mainMB no sistema...");
         new Thread(() -> {
             try {
                 String fcm = "";
@@ -462,11 +466,43 @@ public class MainActivity extends Activity {
                 }
                 org.json.JSONObject r = VerificationApi.associarMb(this, aid, fcm);
                 final String msg = r.optBoolean("ok")
-                        ? ("Associado. Grupos: " + r.optJSONArray("gruposAssociados"))
+                        ? ("Associado no sistema. Grupos: " + r.optJSONArray("gruposAssociados"))
                         : ("Erro: " + r.optString("message"));
-                runOnUiThread(() -> { status.setText(msg); if (r.optBoolean("ok")) carregarFinanceiro(); });
+                runOnUiThread(() -> {
+                    status.setText(msg);
+                    if (r.optBoolean("ok")) {
+                        mbId.setText(aid);
+                        carregarFinanceiro();
+                    }
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> status.setText("Erro ao associar: " + e.getMessage()));
+            }
+        }).start();
+    }
+
+    void desassociar() {
+        status.setText("Estado: a desassociar no sistema...");
+        new Thread(() -> {
+            try {
+                // Garante token local a partir do servidor se o cache foi limpo
+                if (VerificationStore.token(this).trim().isEmpty()) {
+                    String fcm = "";
+                    try {
+                        fcm = com.google.android.gms.tasks.Tasks.await(FirebaseMessaging.getInstance().getToken());
+                    } catch (Exception ignored) {}
+                    VerificationApi.register(this, fcm);
+                }
+                org.json.JSONObject r = VerificationApi.desassociarMb(this);
+                final String msg = r.optBoolean("ok")
+                        ? "Desassociado no sistema. Podes associar outro mainMB."
+                        : ("Erro: " + r.optString("message"));
+                runOnUiThread(() -> {
+                    status.setText(msg);
+                    if (r.optBoolean("ok")) mbId.setText("");
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("Erro ao desassociar: " + e.getMessage()));
             }
         }).start();
     }
@@ -477,15 +513,24 @@ public class MainActivity extends Activity {
             FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t ->
                     new Thread(() -> {
                         try {
+                            // register() recupera token + mbAndroidId gravados no servidor
                             org.json.JSONObject r = VerificationApi.register(this, t);
+                            try { VerificationApi.heartbeat(this, t); } catch (Exception ignored) {}
                             String linked = VerificationStore.mbAndroidId(this);
+                            if (linked.isEmpty()) linked = r.optString("mbAndroidId", "").trim();
+                            final String linkedFinal = linked;
                             String message = r.optBoolean("ok")
-                                    ? "App livre • dispositivo registado" + (linked.isEmpty() ? " • falta associar mainMB" : " • mainMB: " + linked)
+                                    ? (linkedFinal.isEmpty()
+                                        ? "App activo no sistema • falta associar mainMB"
+                                        : "App activo no sistema • mainMB: " + linkedFinal)
                                     : "Registo: " + r.optString("message", "não confirmado");
                             runOnUiThread(() -> {
                                 status.setText("Estado: " + message);
+                                if (!linkedFinal.isEmpty() && (mbId.getText() == null || mbId.getText().toString().trim().isEmpty())) {
+                                    mbId.setText(linkedFinal);
+                                }
                                 if (r.optBoolean("ok")) {
-                                    if (!linked.isEmpty()) carregarFinanceiro();
+                                    if (!linkedFinal.isEmpty()) carregarFinanceiro();
                                     new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
                                             () -> VerificationProcessor.retryQueued(getApplicationContext()), 2500L);
                                 }

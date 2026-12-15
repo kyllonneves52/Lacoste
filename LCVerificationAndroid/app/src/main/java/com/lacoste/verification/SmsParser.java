@@ -11,20 +11,28 @@ import java.util.regex.Pattern;
  *   Confirmado CI24H3X8Y9.
  *   Recebeste 150.00MT de JOAO SILVA 841234567.
  *
- * E-Mola / Movitel (receber):
+ * E-Mola / Movitel (receber) – variantes oficiais e de SMS reais:
  *   Recebeste 100.00 MT de MARIA.
  *   ID da transacao CI24.H3.X8Y9.
+ *   Recebeste 20.00MT de ESSINETA FILIPE SIMBINE. ID da transacao PP261214.1218.c37727.
+ *   Recebeu 175.00 MT de CLIENTE. ID da transaccao PP261214.2142.X77031.
+ *   ID da transação / transacção / transacao / transaccao
  */
 public final class SmsParser {
 
+    // e-Mola: transacao | transação | transaccao | transacção
     private static final Pattern P_EMOLA_ID = Pattern.compile(
-            "ID\\s+da\\s+transa(?:c|ç)[aã]o\\s*[:#.-]?\\s*([A-Z0-9.]+)",
+            "ID\\s+da\\s+transa(?:cc?|ç)[aã]?o\\s*[:#.-]?\\s*([A-Z0-9.]+)",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern P_VODA_ID = Pattern.compile(
             "Confirmado\\s+([A-Z0-9.]+)",
             Pattern.CASE_INSENSITIVE);
+    // Fallback IDs no padrão PP/CI/EM + data
+    private static final Pattern P_FALLBACK_ID = Pattern.compile(
+            "\\b((?:PP|CI|EM)[0-9]{6}\\.?[0-9]{0,4}\\.?[A-Za-z0-9]+)\\b",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern P_RECEBEU = Pattern.compile(
-            "\\b(recebeste|recebeu|recebido|recebesteu|you have received)\\b",
+            "\\b(recebeste|recebeu|recebido|recebesteu|you have received|received)\\b",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern P_ENVIO = Pattern.compile(
             "\\btransferiste\\b",
@@ -52,6 +60,9 @@ public final class SmsParser {
         String low = t.toLowerCase();
         if (low.contains("m-pesa") || low.contains("mpesa") || low.contains("vodacom")) return "vodacom";
         if (low.contains("e-mola") || low.contains("emola") || low.contains("movitel")) return "emola";
+        // Se tem ID de e-Mola no padrão PP/EM e valor, assume emola
+        if (P_FALLBACK_ID.matcher(t).find() && (low.contains("id da trans") || low.contains("recebeste") || low.contains("recebeu")))
+            return "emola";
         return null;
     }
 
@@ -60,6 +71,8 @@ public final class SmsParser {
         Matcher m = P_EMOLA_ID.matcher(t);
         if (m.find()) return clean(m.group(1));
         m = P_VODA_ID.matcher(t);
+        if (m.find()) return clean(m.group(1));
+        m = P_FALLBACK_ID.matcher(t);
         return m.find() ? clean(m.group(1)) : "";
     }
 
@@ -85,6 +98,6 @@ public final class SmsParser {
 
     private static String clean(String s) {
         if (s == null) return "";
-        return s.replaceAll("[.]$", "").trim();
+        return s.replaceAll("[.\\s]+$", "").trim();
     }
 }

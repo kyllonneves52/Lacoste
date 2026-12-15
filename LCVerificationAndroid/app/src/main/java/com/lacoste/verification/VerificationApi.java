@@ -89,7 +89,20 @@ public final class VerificationApi {
         b.put("fcmToken", fcm == null ? "" : fcm);
         b.put("deviceRole", "verification");
         JSONObject r = req("/api/autosistema/verificacao/registar", "POST", b, VerificationStore.token(c), VerificationStore.deviceId(c));
-        if (r.optBoolean("ok") && !r.optString("verificationToken").isEmpty()) VerificationStore.setToken(c, r.optString("verificationToken"));
+        if (r.optBoolean("ok")) {
+            // Token e associação vivem no servidor — após limpar cache o app recupera daqui
+            if (!r.optString("verificationToken").isEmpty()) {
+                VerificationStore.setToken(c, r.optString("verificationToken"));
+            }
+            String mb = r.optString("mbAndroidId", "").trim();
+            if (!mb.isEmpty()) {
+                VerificationStore.setMbAndroidId(c, mb);
+            }
+            // Se o servidor diz que não está ligado, limpa residual local
+            if (r.has("linked") && !r.optBoolean("linked", false) && mb.isEmpty()) {
+                // não apaga se o utilizador acabou de colar um ID ainda não sincronizado
+            }
+        }
         return r;
     }
 
@@ -99,7 +112,35 @@ public final class VerificationApi {
         b.put("mbAndroidId", mbAndroidId);
         b.put("fcmToken", fcm == null ? "" : fcm);
         b.put("token", VerificationStore.token(c));
-        return req("/api/lcverification/associar", "POST", b, VerificationStore.token(c), VerificationStore.deviceId(c));
+        JSONObject r = req("/api/lcverification/associar", "POST", b, VerificationStore.token(c), VerificationStore.deviceId(c));
+        if (r.optBoolean("ok")) {
+            VerificationStore.setMbAndroidId(c, mbAndroidId);
+        }
+        return r;
+    }
+
+    public static JSONObject desassociarMb(Context c) throws Exception {
+        JSONObject b = new JSONObject();
+        b.put("deviceId", VerificationStore.deviceId(c));
+        b.put("token", VerificationStore.token(c));
+        JSONObject r = req("/api/lcverification/desassociar", "POST", b, VerificationStore.token(c), VerificationStore.deviceId(c));
+        if (r.optBoolean("ok")) {
+            VerificationStore.setMbAndroidId(c, "");
+        }
+        return r;
+    }
+
+    public static JSONObject heartbeat(Context c, String fcm) throws Exception {
+        JSONObject b = new JSONObject();
+        b.put("deviceId", VerificationStore.deviceId(c));
+        b.put("token", VerificationStore.token(c));
+        b.put("fcmToken", fcm == null ? "" : fcm);
+        JSONObject r = req("/api/lcverification/heartbeat", "POST", b, VerificationStore.token(c), VerificationStore.deviceId(c));
+        if (r.optBoolean("ok")) {
+            String mb = r.optString("mbAndroidId", "").trim();
+            if (!mb.isEmpty()) VerificationStore.setMbAndroidId(c, mb);
+        }
+        return r;
     }
 
 

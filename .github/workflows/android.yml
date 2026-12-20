@@ -1,0 +1,47 @@
+name: Build LACOSTE AUTO Android
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install app dependencies
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+      - name: Generate Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Copy google-services.json
+        run: |
+          if [ -f mobile/android-config/google-services.json ]; then
+            cp mobile/android-config/google-services.json mobile/android/app/google-services.json
+          fi
+      - name: Compile debug APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace \
+            -PLACOSTE_FIREBASE_API_KEY="AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU" \
+            -PLACOSTE_FIREBASE_APP_ID="1:417979947808:android:9178109ced005284555545" \
+            -PLACOSTE_FIREBASE_PROJECT_ID="lacoste-auto" \
+            -PLACOSTE_FIREBASE_SENDER_ID="417979947808"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lacoste-auto-android-debug
+          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

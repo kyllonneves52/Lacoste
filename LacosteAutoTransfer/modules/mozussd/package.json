@@ -1,0 +1,7 @@
+{
+  "name": "mozussd",
+  "version": "0.9.1-recovered",
+  "private": true,
+  "description": "LACOSTE AUTO native USSD and SMS module",
+  "main": "index.js"
+}

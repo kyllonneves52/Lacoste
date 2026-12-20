@@ -1,0 +1,2 @@
+import Screen from '../src/Screen';import {api} from '../src/api';
+export default function Page(){return <Screen title={'Histórico'} description={'Consulta os pedidos do cliente/número de destino diretamente na API central.'} fields={[{key:'phone',label:'Telefone do cliente ou destino',keyboardType:'phone-pad'}]} actionLabel={'Consultar histórico'} onAction={(v:any)=>{if(!v.phone)throw new Error('Introduza um número.');return api.history(v.phone)}}/>;}

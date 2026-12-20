@@ -1,0 +1,2 @@
+import Screen from '../src/Screen';import {api} from '../src/api';
+export default function Page(){return <Screen title={"Saldo SIM"} description={"A consulta real depende da sessão USSD ativa no dispositivo. Esta página não inventa saldo."} fields={[]} actionLabel={"Consultar"} onAction={(values:any)=>api.health().then(x=>({api:x,notice:'Consulta USSD aguarda ligação do bridge nativo validado.'}))}/>;}

@@ -1,0 +1,31 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+group = 'expo.modules.mozussd'
+version = '0.9.1-recovered'
+
+android {
+  namespace 'expo.modules.mozussd'
+  compileSdkVersion rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
+  defaultConfig { minSdkVersion rootProject.ext.has('minSdkVersion') ? rootProject.ext.minSdkVersion : 24 }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  kotlinOptions { jvmTarget = '17' }
+  buildFeatures { buildConfig true }
+  def fApi = rootProject.findProperty('LACOSTE_FIREBASE_API_KEY') ?: 'AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU'
+  def fApp = rootProject.findProperty('LACOSTE_FIREBASE_APP_ID') ?: '1:417979947808:android:9178109ced005284555545'
+  def fProject = rootProject.findProperty('LACOSTE_FIREBASE_PROJECT_ID') ?: 'lacoste-auto'
+  def fSender = rootProject.findProperty('LACOSTE_FIREBASE_SENDER_ID') ?: '417979947808'
+  defaultConfig {
+    buildConfigField 'String', 'LACOSTE_FIREBASE_API_KEY', '"' + fApi + '"'
+    buildConfigField 'String', 'LACOSTE_FIREBASE_APP_ID', '"' + fApp + '"'
+    buildConfigField 'String', 'LACOSTE_FIREBASE_PROJECT_ID', '"' + fProject + '"'
+    buildConfigField 'String', 'LACOSTE_FIREBASE_SENDER_ID', '"' + fSender + '"'
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation 'androidx.tracing:tracing:1.2.0'
+  implementation platform('com.google.firebase:firebase-bom:33.7.0')
+  implementation 'com.google.firebase:firebase-messaging'
+}

@@ -1,0 +1,25 @@
+export default {
+  expo: {
+    name: 'LACOSTE AUTO', slug: 'lacoste-auto', version: '0.9.2',
+    orientation: 'portrait', userInterfaceStyle: 'dark', scheme: 'lacosteauto',
+    sdkVersion: '54.0.0',
+    android: {
+      package: 'com.lacoste.auto', versionCode: 21,
+      minSdkVersion: 24,
+      permissions: [
+        'android.permission.CALL_PHONE','android.permission.READ_PHONE_STATE',
+        'android.permission.POST_NOTIFICATIONS','android.permission.INTERNET',
+        'android.permission.RECEIVE_SMS','android.permission.RECEIVE_BOOT_COMPLETED',
+        'android.permission.WAKE_LOCK','android.permission.ACCESS_NETWORK_STATE',
+        'android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
+        'android.permission.SEND_SMS','android.permission.SYSTEM_ALERT_WINDOW'
+      ]
+    },
+    plugins: ['expo-router', './plugins/withMozUssdAndroid'],
+    experiments: { typedRoutes: true },
+    extra: { router: {} },
+    backgroundColor: '#000000',
+    androidStatusBar: { barStyle: 'light-content', backgroundColor: '#000000' },
+    androidNavigationBar: { barStyle: 'light-content', backgroundColor: '#000000' }
+  }
+};

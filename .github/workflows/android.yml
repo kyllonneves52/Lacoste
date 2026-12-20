@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/android.yml'
 
 jobs:
   build:
@@ -15,11 +12,43 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Detect project directory
+        id: proj
+        run: |
+          set -euo pipefail
+          echo "=== Repo root ==="
+          ls -la
+          DIR=""
+          if [ -f mobile/package.json ]; then
+            DIR="mobile"
+          elif [ -f LacosteAutoTransfer/package.json ]; then
+            DIR="LacosteAutoTransfer"
+          elif [ -f package.json ] && grep -q '"expo"' package.json; then
+            DIR="."
+          else
+            echo "Procurando package.json com expo..."
+            FOUND="$(find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' | head -20)"
+            echo "$FOUND"
+            for f in $FOUND; do
+              if grep -q '"expo"' "$f" 2>/dev/null; then
+                DIR="$(dirname "$f")"
+                DIR="${DIR#./}"
+                break
+              fi
+            done
+          fi
+          if [ -z "$DIR" ] || [ ! -f "$DIR/package.json" ]; then
+            echo "::error::Não encontrei a pasta do app Expo (mobile/package.json). Estrutura do repo:"
+            find . -maxdepth 3 -type d -not -path '*/.git*' | head -50
+            exit 1
+          fi
+          echo "Usando diretório: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          # sem cache: não há package-lock.json no repo
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -30,7 +59,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools platforms;android-35 build-tools;35.0.0
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
         continue-on-error: true
 
       - name: Ensure Android SDK packages
@@ -41,41 +70,53 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           SM="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -1 || true)"
-          if [ -z "$SM" ] && [ -x "$ANDROID_HOME/tools/bin/sdkmanager" ]; then
-            SM="$ANDROID_HOME/tools/bin/sdkmanager"
-          fi
           if [ -n "$SM" ]; then
             yes | "$SM" --licenses >/dev/null 2>&1 || true
             "$SM" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
-          else
-            echo "sdkmanager not found under $ANDROID_HOME — using runner defaults"
-            ls -la "$ANDROID_HOME" || true
           fi
           echo "PATH=$ANDROID_HOME/platform-tools:$PATH" >> "$GITHUB_ENV"
 
       - name: Install npm dependencies
-        working-directory: mobile
-        run: npm install --no-audit --no-fund
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          set -euo pipefail
+          echo "PWD=$(pwd)"
+          ls -la
+          test -f package.json
+          npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Expo prebuild (Android)
-        working-directory: mobile
+        working-directory: ${{ steps.proj.outputs.dir }}
         env:
           EXPO_NO_TELEMETRY: 1
-        run: npx expo prebuild --platform android --no-install
+          CI: 1
+        run: |
+          set -euo pipefail
+          npx expo prebuild --platform android --no-install
+          test -d android
+          test -f android/gradlew
 
       - name: Copy google-services.json
         run: |
-          if [ -f mobile/android-config/google-services.json ]; then
-            mkdir -p mobile/android/app
-            cp mobile/android-config/google-services.json mobile/android/app/google-services.json
-            echo "google-services.json copied"
+          DIR="${{ steps.proj.outputs.dir }}"
+          SRC=""
+          if [ -f "$DIR/android-config/google-services.json" ]; then
+            SRC="$DIR/android-config/google-services.json"
+          elif [ -f "$DIR/google-services.json" ]; then
+            SRC="$DIR/google-services.json"
+          fi
+          if [ -n "$SRC" ]; then
+            mkdir -p "$DIR/android/app"
+            cp "$SRC" "$DIR/android/app/google-services.json"
+            echo "Copied $SRC"
           else
-            echo "No google-services.json (optional)"
+            echo "No google-services.json found (optional for debug)"
           fi
 
       - name: Compile debug APK
-        working-directory: mobile/android
+        working-directory: ${{ steps.proj.outputs.dir }}/android
         run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace \
             -PLACOSTE_FIREBASE_API_KEY="AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU" \
@@ -87,5 +128,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lacoste-auto-android-debug
-          path: mobile/android/app/build/outputs/apk/debug/*.apk
+          path: |
+            ${{ steps.proj.outputs.dir }}/android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

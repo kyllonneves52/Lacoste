@@ -19,8 +19,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          # sem cache: não há package-lock.json no repo
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -28,8 +27,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # v3 falha no ubuntu-latest atual (cmdline-tools / package tools).
-      # v4 corrige o download; se ainda falhar, usamos o SDK do runner.
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -51,7 +48,7 @@ jobs:
             yes | "$SM" --licenses >/dev/null 2>&1 || true
             "$SM" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
           else
-            echo "sdkmanager not found under $ANDROID_HOME — relying on preinstalled runner packages"
+            echo "sdkmanager not found under $ANDROID_HOME — using runner defaults"
             ls -la "$ANDROID_HOME" || true
           fi
           echo "PATH=$ANDROID_HOME/platform-tools:$PATH" >> "$GITHUB_ENV"

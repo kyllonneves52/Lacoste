@@ -180,7 +180,7 @@ object ClientesMbAgent {
       for (i in 0 until arr.length()) {
         val item = arr.opt(i)
         when (item) {
-          is JSONObject -> steps.add(UssdStep(item.optString("input", ""), item.optString("expect").ifBlank { null }))
+          is JSONObject -> steps.add(UssdStep(item.optString("input", ""), item.optString("expect").takeIf { it.isNotBlank() }))
           else -> steps.add(UssdStep(item.toString(), null))
         }
       }

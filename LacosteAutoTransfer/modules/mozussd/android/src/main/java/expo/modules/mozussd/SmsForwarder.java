@@ -4,7 +4,6 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.os.PowerManager;
-import com.facebook.react.views.textinput.ReactTextInputShadowNode;
 import com.google.android.gms.common.internal.ImagesContract;
 import expo.modules.interfaces.permissions.PermissionsResponse;
 import expo.modules.mozussd.SmsStore;
@@ -133,7 +132,7 @@ public final class SmsForwarder {
                                 newWakeLock.acquire(660000L);
                                 boolean areEqual = Intrinsics.areEqual(next.get("channel"), "pagamento");
                                 if (areEqual) {
-                                    JSONObject put2 = new JSONObject().put("eventId", next.get("sms_id")).put(ReactTextInputShadowNode.PROP_TEXT, next.get("body")).put("sender", next.get("sender")).put("receivedAt", Long.parseLong(String.valueOf(MapsKt.getValue(next, "received_at")))).put("sentAt", Long.parseLong(String.valueOf(MapsKt.getValue(next, "sent_at"))));
+                                    JSONObject put2 = new JSONObject().put("eventId", next.get("sms_id")).put("text", next.get("body")).put("sender", next.get("sender")).put("receivedAt", Long.parseLong(String.valueOf(MapsKt.getValue(next, "received_at")))).put("sentAt", Long.parseLong(String.valueOf(MapsKt.getValue(next, "sent_at"))));
                                     Object obj3 = next.get("sim");
                                     if (obj3 == null || (obj2 = obj3.toString()) == null || (obj = StringsKt.toIntOrNull(obj2)) == null) {
                                         obj = JSONObject.NULL;

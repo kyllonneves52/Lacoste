@@ -418,7 +418,7 @@ public final class UssdRemoteAgent {
                 InputStream inputStream = httpURLConnection.getInputStream();
                 Intrinsics.checkNotNullExpressionValue(inputStream, "getInputStream(...)");
                 Reader inputStreamReader = new InputStreamReader(inputStream, Charsets.UTF_8);
-                outputStream = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
+                outputStream = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, 8192);
                 try {
                     String readText = TextStreamsKt.readText(outputStream);
                     CloseableKt.closeFinally(outputStream, null);

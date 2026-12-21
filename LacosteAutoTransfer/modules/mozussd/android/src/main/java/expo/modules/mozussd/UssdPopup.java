@@ -1,6 +1,5 @@
 package expo.modules.mozussd;
 
-import com.google.android.libraries.barhopper.RecognitionOptions;
 import kotlin.Metadata;
 import kotlin.collections.SetsKt;
 import kotlin.io.ConstantsKt;
@@ -47,10 +46,10 @@ public final /* data */ class UssdPopup {
         String str26 = (i2 & 1024) != 0 ? ussdPopup.sendLabel : str10;
         boolean z5 = (i2 & 2048) != 0 ? ussdPopup.busy : z;
         String str27 = (i2 & 4096) != 0 ? ussdPopup.content : str11;
-        String str28 = (i2 & ConstantsKt.DEFAULT_BUFFER_SIZE) != 0 ? ussdPopup.dismissPath : str12;
+        String str28 = (i2 & 8192) != 0 ? ussdPopup.dismissPath : str12;
         String str29 = str17;
         String str30 = (i2 & 16384) != 0 ? ussdPopup.dismissLabel : str13;
-        boolean z6 = (i2 & RecognitionOptions.TEZ_CODE) != 0 ? ussdPopup.hasInput : z2;
+        boolean z6 = (i2 & 32768) != 0 ? ussdPopup.hasInput : z2;
         String str31 = (i2 & 65536) != 0 ? ussdPopup.cancelLabel : str14;
         String str32 = (i2 & 131072) != 0 ? ussdPopup.cancelId : str15;
         if ((i2 & 262144) != 0) {
@@ -338,83 +337,6 @@ public final /* data */ class UssdPopup {
         */
         throw new UnsupportedOperationException("Method not decompiled: expo.modules.mozussd.UssdPopup.<init>(java.lang.String, int, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, java.lang.String, boolean, java.lang.String, java.lang.String, boolean, int, kotlin.jvm.internal.DefaultConstructorMarker):void");
     }
-
-    public final String getPackageName() {
-        return this.packageName;
-    }
-
-    public final int getWindowId() {
-        return this.windowId;
-    }
-
-    public final String getContainerPath() {
-        return this.containerPath;
-    }
-
-    public final String getPrompt() {
-        return this.prompt;
-    }
-
-    public final String getInputPath() {
-        return this.inputPath;
-    }
-
-    public final String getSendPath() {
-        return this.sendPath;
-    }
-
-    public final String getCancelPath() {
-        return this.cancelPath;
-    }
-
-    public final String getInputValue() {
-        return this.inputValue;
-    }
-
-    public final String getInputId() {
-        return this.inputId;
-    }
-
-    public final String getSendId() {
-        return this.sendId;
-    }
-
-    public final String getSendLabel() {
-        return this.sendLabel;
-    }
-
-    public final boolean getBusy() {
-        return this.busy;
-    }
-
-    public final String getContent() {
-        return this.content;
-    }
-
-    public final String getDismissPath() {
-        return this.dismissPath;
-    }
-
-    public final String getDismissLabel() {
-        return this.dismissLabel;
-    }
-
-    public final boolean getHasInput() {
-        return this.hasInput;
-    }
-
-    public final String getCancelLabel() {
-        return this.cancelLabel;
-    }
-
-    public final String getCancelId() {
-        return this.cancelId;
-    }
-
-    public final boolean getAcknowledgeSuccess() {
-        return this.acknowledgeSuccess;
-    }
-
     public final String getFingerprint() {
         return UssdFlowPolicyKt.normalized(this.content);
     }

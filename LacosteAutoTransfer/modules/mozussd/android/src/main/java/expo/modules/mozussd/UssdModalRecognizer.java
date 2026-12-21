@@ -1,6 +1,5 @@
 package expo.modules.mozussd;
 
-import com.facebook.react.views.textinput.ReactEditTextInputConnectionWrapper;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -295,7 +294,7 @@ public final class UssdModalRecognizer {
                         arrayList12.add(obj8);
                     }
                 }
-                String joinToString$default2 = CollectionsKt.joinToString$default(CollectionsKt.distinct(arrayList12), ReactEditTextInputConnectionWrapper.NEWLINE_RAW_VALUE, null, null, 0, null, null, 62, null);
+                String joinToString$default2 = CollectionsKt.joinToString$default(CollectionsKt.distinct(arrayList12), "\n", null, null, 0, null, null, 62, null);
                 if (!ussdWindow) {
                     if (!(ownedDescendants2 instanceof Collection) || !ownedDescendants2.isEmpty()) {
                         for (ScreenNode screenNode13 : ownedDescendants2) {
@@ -406,7 +405,7 @@ public final class UssdModalRecognizer {
                                         str3 = "";
                                     }
                                     List list2 = distinct;
-                                    joinToString$default = CollectionsKt.joinToString$default(list2, ReactEditTextInputConnectionWrapper.NEWLINE_RAW_VALUE, null, null, 0, null, null, 62, null);
+                                    joinToString$default = CollectionsKt.joinToString$default(list2, "\n", null, null, 0, null, null, 62, null);
                                     if (screenNode10 != null) {
                                         screenNode3 = screenNode8;
                                         str4 = resourceId2;
@@ -445,7 +444,7 @@ public final class UssdModalRecognizer {
                                         str8 = joinToString$default;
                                     } else {
                                         str8 = joinToString$default;
-                                        if (ClientesMbTransferPolicy.INSTANCE.carrierOutcome(CollectionsKt.joinToString$default(list2, ReactEditTextInputConnectionWrapper.NEWLINE_RAW_VALUE, null, null, 0, null, null, 62, null), true) == CarrierOutcome.CONFIRMED) {
+                                        if (ClientesMbTransferPolicy.INSTANCE.carrierOutcome(CollectionsKt.joinToString$default(list2, "\n", null, null, 0, null, null, 62, null), true) == CarrierOutcome.CONFIRMED) {
                                             z3 = true;
                                             return new UssdPopup(packageName, windowId, path, joinToString$default2, path2, str2, path3, text, resourceId, str4, str3, z2, str8, str5, str6, z5, str12, str13, z3);
                                         }
@@ -517,7 +516,7 @@ public final class UssdModalRecognizer {
                     if (str3 == null) {
                     }
                     List list22 = distinct2;
-                    joinToString$default = CollectionsKt.joinToString$default(list22, ReactEditTextInputConnectionWrapper.NEWLINE_RAW_VALUE, null, null, 0, null, null, 62, null);
+                    joinToString$default = CollectionsKt.joinToString$default(list22, "\n", null, null, 0, null, null, 62, null);
                     if (screenNode10 != null) {
                     }
                     if (screenNode10 != null) {
@@ -614,7 +613,7 @@ public final class UssdModalRecognizer {
                 if (str3 == null) {
                 }
                 List list222 = distinct22;
-                joinToString$default = CollectionsKt.joinToString$default(list222, ReactEditTextInputConnectionWrapper.NEWLINE_RAW_VALUE, null, null, 0, null, null, 62, null);
+                joinToString$default = CollectionsKt.joinToString$default(list222, "\n", null, null, 0, null, null, 62, null);
                 if (screenNode10 != null) {
                 }
                 if (screenNode10 != null) {

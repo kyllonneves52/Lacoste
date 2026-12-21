@@ -9,7 +9,6 @@ import android.os.Build;
 import android.telephony.SmsManager;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
-import com.google.android.gms.dynamite.descriptors.com.google.mlkit.dynamite.barcode.ModuleDescriptor;
 import expo.modules.interfaces.permissions.PermissionsResponse;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -149,7 +148,7 @@ public final class OutgoingSmsAgent {
         HttpURLConnection httpURLConnection = (HttpURLConnection) openConnection;
         try {
             httpURLConnection.setConnectTimeout(8000);
-            httpURLConnection.setReadTimeout(ModuleDescriptor.MODULE_VERSION);
+            httpURLConnection.setReadTimeout(15000);
             httpURLConnection.setInstanceFollowRedirects(false);
             httpURLConnection.setRequestMethod("POST");
             httpURLConnection.setDoOutput(true);
@@ -171,7 +170,7 @@ public final class OutgoingSmsAgent {
                 InputStream inputStream = httpURLConnection.getInputStream();
                 Intrinsics.checkNotNullExpressionValue(inputStream, "getInputStream(...)");
                 Reader inputStreamReader = new InputStreamReader(inputStream, Charsets.UTF_8);
-                outputStream = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
+                outputStream = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, 8192);
                 try {
                     JSONObject jSONObject2 = new JSONObject(TextStreamsKt.readText(outputStream));
                     CloseableKt.closeFinally(outputStream, null);

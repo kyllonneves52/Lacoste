@@ -12,8 +12,6 @@ import android.telecom.TelecomManager;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
-import com.facebook.react.views.textinput.ReactEditTextInputConnectionWrapper;
-import com.facebook.react.views.textinput.ReactTextInputShadowNode;
 import expo.modules.interfaces.permissions.PermissionsResponse;
 import expo.modules.mozussd.UssdSession;
 import java.text.SimpleDateFormat;
@@ -716,7 +714,7 @@ public final class UssdSession {
                 c5 = 5;
                 pairArr[0] = TuplesKt.to("at", Long.valueOf(System.currentTimeMillis()));
                 pairArr[1] = TuplesKt.to("step", Integer.valueOf(answerIndex));
-                pairArr[2] = TuplesKt.to(ReactTextInputShadowNode.PROP_TEXT, menuText);
+                pairArr[2] = TuplesKt.to("text", menuText);
                 pairArr[3] = TuplesKt.to("content", current.getContent());
                 pairArr[4] = TuplesKt.to("packageName", current.getPackageName());
                 pairArr[5] = TuplesKt.to("windowId", Integer.valueOf(current.getWindowId()));
@@ -742,7 +740,7 @@ public final class UssdSession {
                 }
                 c = 4;
                 c2 = 3;
-                log("Modal USSD lido: pacote=" + packageName2 + ", janela=" + windowId + ", campo=" + ((Object) inputId) + ", botão=" + ((Object) sendLabel2) + ", pronto=" + current.getReady() + ", ocupado=" + current.getBusy() + ", temCampo=" + current.getHasInput() + ReactEditTextInputConnectionWrapper.NEWLINE_RAW_VALUE + menuText);
+                log("Modal USSD lido: pacote=" + packageName2 + ", janela=" + windowId + ", campo=" + ((Object) inputId) + ", botão=" + ((Object) sendLabel2) + ", pronto=" + current.getReady() + ", ocupado=" + current.getBusy() + ", temCampo=" + current.getHasInput() + "\n" + menuText);
                 persist$default(this, false, 1, null);
             }
             if (!current.getBusy() && (context2 = context) != null) {
@@ -1055,7 +1053,7 @@ public final class UssdSession {
                     pendingOutcome = State.UNKNOWN;
                     lastError = "Mensagem da operadora não corresponde ao número ou aos MB do recibo";
                 }
-                log("Encerramento após " + answerIndex + "/" + steps.size() + ": clicar uma vez em «" + current.getCloseLabel() + "», janela " + current.getWindowId() + ReactEditTextInputConnectionWrapper.NEWLINE_RAW_VALUE + current.getPrompt());
+                log("Encerramento após " + answerIndex + "/" + steps.size() + ": clicar uma vez em «" + current.getCloseLabel() + "», janela " + current.getWindowId() + "\n" + current.getPrompt());
                 UssdAccessibilityService companion = UssdAccessibilityService.INSTANCE.getInstance();
                 if (companion == null || (str = companion.closeCompletedModal(current)) == null) {
                     str = "SERVICE_UNAVAILABLE";
@@ -1063,7 +1061,7 @@ public final class UssdSession {
                 Pair[] pairArr = new Pair[11];
                 pairArr[0] = TuplesKt.to("packageName", current.getPackageName());
                 pairArr[1] = TuplesKt.to("windowId", Integer.valueOf(current.getWindowId()));
-                pairArr[2] = TuplesKt.to(ReactTextInputShadowNode.PROP_TEXT, current.getPrompt());
+                pairArr[2] = TuplesKt.to("text", current.getPrompt());
                 pairArr[3] = TuplesKt.to("content", current.getContent());
                 pairArr[4] = TuplesKt.to("button", current.getCloseLabel());
                 pairArr[5] = TuplesKt.to("buttonId", Intrinsics.areEqual(current.getClosePath(), current.getCancelPath()) ? current.getCancelId() : current.getSendId());
@@ -1222,7 +1220,7 @@ public final class UssdSession {
                         pairArr[2] = TuplesKt.to("packageName", ussdPopup != null ? ussdPopup.getPackageName() : null);
                         UssdPopup ussdPopup2 = popup;
                         pairArr[3] = TuplesKt.to("windowId", ussdPopup2 != null ? Integer.valueOf(ussdPopup2.getWindowId()) : null);
-                        pairArr[4] = TuplesKt.to(ReactTextInputShadowNode.PROP_TEXT, menuText);
+                        pairArr[4] = TuplesKt.to("text", menuText);
                         pairArr[5] = TuplesKt.to("at", popupClosedAt);
                         map = MapsKt.mapOf(pairArr);
                     }

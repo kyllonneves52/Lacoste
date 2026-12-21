@@ -1,30 +1,78 @@
 name: Build APKs
+
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: LacosteAutoTransfer/package.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
-      - name: Setup Gradle 8.5
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: 8.5
-      - name: Build LacosteAutoTransfer
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+
+      # LacosteAutoTransfer is an Expo project. It does not contain a Gradle
+      # root until Expo prebuild generates the native android/ directory.
+      - name: Install LacosteAutoTransfer dependencies
         working-directory: LacosteAutoTransfer
-        run: gradle assembleDebug --no-daemon
-      - name: Build LCVerificationAndroid
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: Generate Android project with Expo
+        working-directory: LacosteAutoTransfer
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          CI: '1'
+        run: |
+          npx expo prebuild --platform android --no-install
+          test -f android/settings.gradle -o -f android/settings.gradle.kts
+          test -f android/gradlew
+
+      - name: Copy Firebase configuration
+        working-directory: LacosteAutoTransfer
+        run: |
+          if [ -f android-config/google-services.json ]; then
+            mkdir -p android/app
+            cp android-config/google-services.json android/app/google-services.json
+          fi
+
+      - name: Build LacosteAutoTransfer APK
+        working-directory: LacosteAutoTransfer/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Build LCVerificationAndroid APK
         working-directory: LCVerificationAndroid
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
+
       - name: Upload APKs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: APKs-Lacoste
-          path: "**/build/outputs/apk/debug/*.apk"
+          path: |
+            LacosteAutoTransfer/android/app/build/outputs/apk/debug/*.apk
+            LCVerificationAndroid/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn

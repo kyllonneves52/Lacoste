@@ -1,26 +1,20 @@
-# Compilar LACOSTE AUTO (mobile) no GitHub Actions
+# Compilar LACOSTE AUTO no GitHub Actions
 
-## Estrutura no repo
-```
-repo/
-  mobile/          <-- conteúdo deste pacote
-  .github/workflows/android.yml
-```
+O projeto `LacosteAutoTransfer` é um projeto Expo. A pasta `android/` nativa
+é gerada durante o workflow por `npx expo prebuild`; por isso, não se deve
+executar `gradle assembleDebug` diretamente na raiz `LacosteAutoTransfer`.
 
-Se o teu repo já tem a pasta `mobile`, substitui-a por esta versão.
+## Compilação
 
-## Secrets (opcional)
-Já vão defaults do projeto Lacoste Auto no Gradle. Se quiseres sobrescrever:
-- EXPO_PUBLIC_API_URL
-- LACOSTE_FIREBASE_API_KEY
-- LACOSTE_FIREBASE_APP_ID
-- LACOSTE_FIREBASE_PROJECT_ID
-- LACOSTE_FIREBASE_SENDER_ID
+1. Coloque o conteúdo desta pasta `Lacoste/` na raiz do repositório GitHub.
+2. Abra **Actions → Build APKs → Run workflow**.
+3. O workflow instala as dependências Node, executa Expo Prebuild e só depois
+   chama `./gradlew assembleDebug` dentro de `LacosteAutoTransfer/android`.
+4. O artefacto `APKs-Lacoste` contém os APKs que forem gerados.
 
-## Como obter o APK
-1. Push para GitHub
-2. Actions → "Build LACOSTE AUTO Android" → Run workflow
-3. Descarrega o artefacto `lacoste-auto-android-debug`
+O workflow também compila `LCVerificationAndroid`, que já possui um projeto
+Gradle próprio na sua raiz.
 
-## FCM
-Credenciais do projeto `lacoste-auto` (package `com.lacoste.auto`) estão embutidas como default no módulo nativo `mozussd`.
+Se a compilação falhar depois da etapa `Generate Android project with Expo`,
+o novo log indicará um erro real de configuração/dependência/código Android,
+e não a ausência da raiz Gradle do projeto Expo.

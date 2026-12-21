@@ -82,15 +82,15 @@ jobs:
               exit(1)
           text = path.read_text()
 
-          new_release = '''
-      release {
-          // Usar debug keystore por agora (instalável em qualquer telemóvel)
-          signingConfig signingConfigs.debug
-          minifyEnabled true
-          shrinkResources true
-          proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-      }
-  '''
+          new_release = "\\n".join([
+              "release {",
+              "    // Usar debug keystore por agora (instalável em qualquer telemóvel)",
+              "    signingConfig signingConfigs.debug",
+              "    minifyEnabled true",
+              "    shrinkResources true",
+              '    proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+              "}"
+          ])
           text2 = re.sub(
               r'release\s*\{[^}]*\}',
               new_release.strip(),

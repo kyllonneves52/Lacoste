@@ -6,6 +6,13 @@ version = '0.9.1-recovered'
 
 android {
   namespace 'expo.modules.mozussd'
+  // Declare explicitly the mixed Java/Kotlin source root so Kotlin can resolve
+  // the existing Java implementation classes in this module.
+  sourceSets {
+    main {
+      java.srcDirs = ['src/main/java']
+    }
+  }
   compileSdkVersion rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
   defaultConfig { minSdkVersion rootProject.ext.has('minSdkVersion') ? rootProject.ext.minSdkVersion : 24 }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -29,4 +36,13 @@ dependencies {
   implementation platform('com.google.firebase:firebase-bom:33.7.0')
   implementation 'com.google.firebase:firebase-messaging'
   implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+}
+
+
+kotlin {
+  sourceSets {
+    main {
+      kotlin.srcDirs += ['src/main/java']
+    }
+  }
 }

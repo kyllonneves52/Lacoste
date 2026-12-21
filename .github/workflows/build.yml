@@ -59,13 +59,20 @@ jobs:
 
       - name: Build LacosteAutoTransfer APK
         working-directory: LacosteAutoTransfer/android
+        env:
+          NODE_ENV: production
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew clean assembleDebug --no-daemon --stacktrace
+          test -n "$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
 
       - name: Build LCVerificationAndroid APK
         working-directory: LCVerificationAndroid
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          gradle clean assembleDebug --no-daemon --stacktrace
+          test -n "$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
 
       - name: Upload APKs
         if: always()
@@ -75,4 +82,5 @@ jobs:
           path: |
             LacosteAutoTransfer/android/app/build/outputs/apk/debug/*.apk
             LCVerificationAndroid/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn
+          if-no-files-found: error
+          compression-level: 0

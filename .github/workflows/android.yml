@@ -75,16 +75,18 @@ jobs:
           test -x android/gradlew || chmod +x android/gradlew
           test -f android/app/build.gradle
 
-      - name: Configure optimized Android release
+      - name: Configure stable Android release
         working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p android
           touch android/gradle.properties
-          for setting in 'android.enableProguardInReleaseBuilds=true' 'android.enableShrinkResourcesInReleaseBuilds=true' 'reactNativeArchitectures=arm64-v8a'; do
+          for setting in 'android.enableProguardInReleaseBuilds=true' 'android.enableShrinkResourcesInReleaseBuilds=false' 'reactNativeArchitectures=arm64-v8a'; do
             key="${setting%%=*}"
-            if ! grep -q "^${key}=" android/gradle.properties; then
+            if grep -q "^${key}=" android/gradle.properties; then
+              sed -i "s|^${key}=.*|${setting}|" android/gradle.properties
+            else
               echo "$setting" >> android/gradle.properties
             fi
           done

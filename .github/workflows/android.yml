@@ -127,41 +127,35 @@ jobs:
           grep reactNativeArchitectures android/gradle.properties || true
 
           # 2. Forçar release a usar debug keystore + minifyEnabled + shrinkResources
-          python3 - << 'PYEOF'
-          import re, pathlib
-          path = pathlib.Path("android/app/build.gradle")
-          if not path.exists():
-              print("ERRO: android/app/build.gradle não encontrado")
-              exit(1)
-          text = path.read_text()
+          python3 - <<'PYEOF'
+          import pathlib
+          import re
 
-          new_release = '''
-      release {
-          // Usar debug keystore por agora (instalável em qualquer telemóvel)
-          signingConfig signingConfigs.debug
-          minifyEnabled true
-          shrinkResources true
-          proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-      }
-  '''
-          # Tenta substituir o bloco release existente
-          text2 = re.sub(
-              r'release\s*\{[^}]*\}',
-              new_release.strip(),
-              text,
-              count=1,
-              flags=re.DOTALL
-          )
-          if text2 == text:
-              # Se não encontrou bloco release, tenta inserir dentro de buildTypes
-              text2 = re.sub(
-                  r'(buildTypes\s*\{)',
-                  r'\1\n' + new_release,
-                  text,
-                  count=1
-              )
-          path.write_text(text2)
-          print(">>> build.gradle atualizado (release + minify + debug signing)")
+          path = pathlib.Path("android/app/build.gradle")
+          if not path.is_file():
+              raise SystemExit("ERRO: android/app/build.gradle não encontrado")
+
+          source = path.read_text()
+          release_lines = [
+              "release {",
+              "    signingConfig signingConfigs.debug",
+              "    minifyEnabled true",
+              "    shrinkResources true",
+              '    proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"',
+              "}",
+          ]
+          release_block = "\n".join(release_lines)
+          pattern = r"release\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}"
+          updated, count = re.subn(pattern, lambda _: release_block, source, count=1, flags=re.DOTALL)
+          if count == 0:
+              match = re.search(r"buildTypes\s*\{", source)
+              if not match:
+                  raise SystemExit("ERRO: bloco buildTypes não encontrado em build.gradle")
+              pos = match.end()
+              updated = source[:pos] + "\n" + release_block + source[pos:]
+
+          path.write_text(updated)
+          print("Configuração Release atualizada.")
           PYEOF
 
           echo ">>> Bloco release no build.gradle:"

@@ -89,13 +89,12 @@ public final class OutgoingSmsPolicy {
         Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
         byte[] digest = messageDigest.digest(bytes);
         Intrinsics.checkNotNullExpressionValue(digest, "digest(...)");
-        return ArraysKt.joinToString$default(digest, (CharSequence) "", (CharSequence) null, (CharSequence) null, 0, (CharSequence) null, new Function1() { // from class: expo.modules.mozussd.OutgoingSmsPolicy$$ExternalSyntheticLambda0
-            @Override // kotlin.jvm.functions.Function1
-            public final Object invoke(Object obj) {
-                CharSequence hash$lambda$3;
+        return toHex(digest);
                 hash$lambda$3 = OutgoingSmsPolicy.hash$lambda$3(((Byte) obj).byteValue());
                 return hash$lambda$3;
             }
         }, 30, (Object) null);
     }
+    private static String toHex(byte[] bytes) { StringBuilder out = new StringBuilder(); for (byte value : bytes) out.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff)); return out.toString(); }
+
 }

@@ -114,10 +114,7 @@ public final class ReceiptSpeech {
             Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
             byte[] digest = messageDigest.digest(bytes);
             Intrinsics.checkNotNullExpressionValue(digest, "digest(...)");
-            final String joinToString$default = ArraysKt.joinToString$default(digest, (CharSequence) "", (CharSequence) null, (CharSequence) null, 0, (CharSequence) null, new Function1() { // from class: expo.modules.mozussd.ReceiptSpeech$$ExternalSyntheticLambda0
-                @Override // kotlin.jvm.functions.Function1
-                public final Object invoke(Object obj) {
-                    CharSequence announce$lambda$0;
+            final String joinToString$default = toHex(digest);
                     announce$lambda$0 = ReceiptSpeech.announce$lambda$0(((Byte) obj).byteValue());
                     return announce$lambda$0;
                 }
@@ -320,7 +317,7 @@ public final class ReceiptSpeech {
             }
         }
         Handler handler = main;
-        ReceiptSpeech$release$1 receiptSpeech$release$1 = release;
+        Runnable receiptSpeech$release$1 = release;
         handler.removeCallbacks(receiptSpeech$release$1);
         handler.postDelayed(receiptSpeech$release$1, ClientesMbTransferPolicy.CARRIER_TIMEOUT_MS);
     }
@@ -350,4 +347,6 @@ public final class ReceiptSpeech {
             }
         });
     }
+    private static String toHex(byte[] bytes) { StringBuilder out = new StringBuilder(); for (byte value : bytes) out.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff)); return out.toString(); }
+
 }

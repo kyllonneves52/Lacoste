@@ -143,49 +143,30 @@ public final class OutgoingSmsAgent {
     }
 
     private final JSONObject request(String token, String route, JSONObject body) {
-        URLConnection openConnection = new URL("https://automacao.mozchats.com/api/mobile/sms/" + route).openConnection();
-        Intrinsics.checkNotNull(openConnection, "null cannot be cast to non-null type java.net.HttpURLConnection");
-        HttpURLConnection httpURLConnection = (HttpURLConnection) openConnection;
+        HttpURLConnection connection = null;
         try {
-            httpURLConnection.setConnectTimeout(8000);
-            httpURLConnection.setReadTimeout(12000);
-            httpURLConnection.setInstanceFollowRedirects(false);
-            httpURLConnection.setRequestMethod("POST");
-            httpURLConnection.setDoOutput(true);
-            httpURLConnection.setRequestProperty("Authorization", "Bearer " + token);
-            httpURLConnection.setRequestProperty("Content-Type", "application/json");
-            BufferedReader outputStream = httpURLConnection.getOutputStream();
-            try {
-                String jSONObject = body.toString();
-                Intrinsics.checkNotNullExpressionValue(jSONObject, "toString(...)");
-                byte[] bytes = jSONObject.getBytes(Charsets.UTF_8);
-                Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
-                outputStream.write(bytes);
-                Unit unit = Unit.INSTANCE;
-                CloseableKt.closeFinally(outputStream, null);
-                int responseCode = httpURLConnection.getResponseCode();
-                if (200 > responseCode || responseCode >= 300) {
-                    throw new ApiFailure(httpURLConnection.getResponseCode());
-                }
-                InputStream inputStream = httpURLConnection.getInputStream();
-                Intrinsics.checkNotNullExpressionValue(inputStream, "getInputStream(...)");
-                Reader inputStreamReader = new InputStreamReader(inputStream, Charsets.UTF_8);
-                outputStream = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
-                try {
-                    JSONObject jSONObject2 = new JSONObject(TextStreamsKt.readText(outputStream));
-                    CloseableKt.closeFinally(outputStream, null);
-                    return jSONObject2;
-                } finally {
-                }
-            } finally {
-                try {
-                    throw th;
-                } finally {
-                }
+            connection = (HttpURLConnection) new URL("https://automacao.mozchats.com/api/mobile/sms/" + route).openConnection();
+            connection.setConnectTimeout(8000);
+            connection.setReadTimeout(12000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            try (java.io.OutputStream output = connection.getOutputStream()) {
+                output.write(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
-        } finally {
-            httpURLConnection.disconnect();
-        }
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) throw new ApiFailure(code);
+            java.io.InputStream input = connection.getInputStream();
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))) {
+                StringBuilder response = new StringBuilder(); String line;
+                while ((line = reader.readLine()) != null && response.length() < 65536) response.append(line);
+                return new JSONObject(response.toString());
+            }
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("Falha na API de SMS", e);
+        } finally { if (connection != null) connection.disconnect(); }
     }
 
     public final synchronized void tick(Context c) {

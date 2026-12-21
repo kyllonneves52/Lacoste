@@ -56,10 +56,7 @@ public final class SmsDeliveryPolicy {
         Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
         byte[] digest = messageDigest.digest(bytes);
         Intrinsics.checkNotNullExpressionValue(digest, "digest(...)");
-        return ArraysKt.joinToString$default(digest, (CharSequence) "", (CharSequence) null, (CharSequence) null, 0, (CharSequence) null, new Function1() { // from class: expo.modules.mozussd.SmsDeliveryPolicy$$ExternalSyntheticLambda0
-            @Override // kotlin.jvm.functions.Function1
-            public final Object invoke(Object obj) {
-                CharSequence fingerprint$lambda$2;
+        return toHex(digest);
                 fingerprint$lambda$2 = SmsDeliveryPolicy.fingerprint$lambda$2(((Byte) obj).byteValue());
                 return fingerprint$lambda$2;
             }
@@ -75,4 +72,6 @@ public final class SmsDeliveryPolicy {
     public final long retryDelay(int attempt) {
         return Math.min(3600000L, (1 << RangesKt.coerceIn(attempt, 0, 8)) * 15000);
     }
+    private static String toHex(byte[] bytes) { StringBuilder out = new StringBuilder(); for (byte value : bytes) out.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff)); return out.toString(); }
+
 }

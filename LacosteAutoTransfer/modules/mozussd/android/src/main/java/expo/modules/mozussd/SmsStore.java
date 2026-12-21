@@ -112,7 +112,7 @@ public final class SmsStore extends SQLiteOpenHelper {
                         } catch (Throwable t) {
                             if (writableDatabase.inTransaction()) writableDatabase.endTransaction();
                             trim();
-                            throw t;
+                            throw new IllegalStateException("Falha ao persistir SMS", t);
                         }
                     }
                 }
@@ -127,7 +127,9 @@ public final class SmsStore extends SQLiteOpenHelper {
         } catch (Throwable t) {
             if (writableDatabase.inTransaction()) writableDatabase.endTransaction();
             trim();
-            throw t;
+            if (t instanceof RuntimeException) throw (RuntimeException) t;
+            if (t instanceof Error) throw (Error) t;
+            throw new IllegalStateException("Falha ao receber SMS", t);
         }
     }
 

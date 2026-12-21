@@ -22,13 +22,14 @@ public final class OutgoingSmsJob extends JobService {
     @Override // android.app.job.JobService
     public boolean onStartJob(final JobParameters params) {
         Intrinsics.checkNotNullParameter(params, "params");
+        final OutgoingSmsJob service = this;
         if (!OutgoingSmsAgent.INSTANCE.enabled(this)) {
             return false;
         }
         new Thread(new Runnable() { // from class: expo.modules.mozussd.OutgoingSmsJob$$ExternalSyntheticLambda1
             @Override // java.lang.Runnable
             public final void run() {
-                OutgoingSmsJob.onStartJob$lambda$1(OutgoingSmsJob.this, params);
+                OutgoingSmsJob.onStartJob$lambda$1(service, params);
             }
         }, "VendaAuto-sms-recovery").start();
         return true;
@@ -45,7 +46,7 @@ public final class OutgoingSmsJob extends JobService {
             new Handler(outgoingSmsJob.getMainLooper()).post(new Runnable() { // from class: expo.modules.mozussd.OutgoingSmsJob$$ExternalSyntheticLambda0
                 @Override // java.lang.Runnable
                 public final void run() {
-                    OutgoingSmsJob.onStartJob$lambda$1$lambda$0(OutgoingSmsJob.this, jobParameters);
+                    OutgoingSmsJob.onStartJob$lambda$1$lambda$0(smsDeliveryJob, jobParameters);
                 }
             });
         }

@@ -80,7 +80,7 @@ public final class UssdAccessibilityService extends AccessibilityService {
             Intrinsics.checkNotNullParameter(context, "context");
             ComponentName componentName = new ComponentName(context, (Class<?>) UssdAccessibilityService.class);
             String string = Settings.Secure.getString(context.getContentResolver(), "enabled_accessibility_services");
-            if (string != null && (split$default = StringsKt.split$default(string, new char[]{':'}, false, 0, 6, (Object) null)) != null) {
+            if (string != null && (split$default = java.util.Arrays.asList(string.split(":"))) != null) {
                 List list = split$default;
                 if (!(list instanceof Collection) || !list.isEmpty()) {
                     Iterator it = list.iterator();
@@ -153,7 +153,7 @@ public final class UssdAccessibilityService extends AccessibilityService {
             return this.nodes;
         }
 
-        public final Capture copy(UssdPopup popup, Map<String, ? extends AccessibilityNodeInfo> nodes) {
+        public final Capture copy(UssdPopup popup, Map<String, AccessibilityNodeInfo> nodes) {
             Intrinsics.checkNotNullParameter(popup, "popup");
             Intrinsics.checkNotNullParameter(nodes, "nodes");
             return new Capture(popup, nodes);
@@ -179,7 +179,7 @@ public final class UssdAccessibilityService extends AccessibilityService {
         }
 
         /* JADX WARN: Multi-variable type inference failed */
-        public Capture(UssdPopup popup, Map<String, ? extends AccessibilityNodeInfo> nodes) {
+        public Capture(UssdPopup popup, Map<String, AccessibilityNodeInfo> nodes) {
             Intrinsics.checkNotNullParameter(popup, "popup");
             Intrinsics.checkNotNullParameter(nodes, "nodes");
             this.popup = popup;
@@ -423,8 +423,10 @@ public final class UssdAccessibilityService extends AccessibilityService {
         List<AccessibilityWindowInfo> sortedWith = CollectionsKt.sortedWith(arrayList2, new Comparator() { // from class: expo.modules.mozussd.UssdAccessibilityService$captures$$inlined$sortedByDescending$1
             /* JADX WARN: Multi-variable type inference failed */
             @Override // java.util.Comparator
-            public final int compare(T t, T t2) {
-                return ComparisonsKt.compareValues(Integer.valueOf(((AccessibilityWindowInfo) t2).getLayer()), Integer.valueOf(((AccessibilityWindowInfo) t).getLayer()));
+            public final int compare(Object left, Object right) {
+                AccessibilityWindowInfo a = (AccessibilityWindowInfo) left;
+                AccessibilityWindowInfo b = (AccessibilityWindowInfo) right;
+                return Integer.compare(b.getLayer(), a.getLayer());
             }
         });
         Iterator it2 = sortedWith.iterator();
@@ -507,7 +509,7 @@ public final class UssdAccessibilityService extends AccessibilityService {
     }
 
     private static final ScreenNode capture$read(UssdAccessibilityService ussdAccessibilityService, LinkedHashMap<String, AccessibilityNodeInfo> linkedHashMap, AccessibilityNodeInfo accessibilityNodeInfo, String str, int i) {
-        ArrayList emptyList;
+        List emptyList;
         CharSequence packageName = accessibilityNodeInfo.getPackageName();
         if (Intrinsics.areEqual(packageName != null ? packageName.toString() : null, ussdAccessibilityService.getPackageName())) {
             String packageName2 = ussdAccessibilityService.getPackageName();

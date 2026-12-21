@@ -25,6 +25,7 @@ public final class SmsDeliveryJob extends JobService {
     @Override // android.app.job.JobService
     public boolean onStartJob(final JobParameters params) {
         Intrinsics.checkNotNullParameter(params, "params");
+        final SmsDeliveryJob service = this;
         SmsDeliveryJob smsDeliveryJob = this;
         if (!SmsSettings.INSTANCE.enabled(smsDeliveryJob) || !SmsSettings.INSTANCE.smsPermission(smsDeliveryJob)) {
             return false;
@@ -33,7 +34,7 @@ public final class SmsDeliveryJob extends JobService {
             @Override // kotlin.jvm.functions.Function0
             public final Object invoke() {
                 Unit onStartJob$lambda$1;
-                onStartJob$lambda$1 = SmsDeliveryJob.onStartJob$lambda$1(SmsDeliveryJob.this, params);
+                onStartJob$lambda$1 = SmsDeliveryJob.onStartJob$lambda$1(service, params);
                 return onStartJob$lambda$1;
             }
         });
@@ -45,7 +46,7 @@ public final class SmsDeliveryJob extends JobService {
         new Handler(Looper.getMainLooper()).post(new Runnable() { // from class: expo.modules.mozussd.SmsDeliveryJob$$ExternalSyntheticLambda1
             @Override // java.lang.Runnable
             public final void run() {
-                SmsDeliveryJob.onStartJob$lambda$1$lambda$0(SmsDeliveryJob.this, jobParameters);
+                SmsDeliveryJob.onStartJob$lambda$1$lambda$0(smsDeliveryJob, jobParameters);
             }
         });
         return Unit.INSTANCE;

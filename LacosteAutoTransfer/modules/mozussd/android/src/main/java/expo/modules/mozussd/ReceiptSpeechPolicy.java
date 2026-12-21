@@ -47,13 +47,13 @@ public final class ReceiptSpeechPolicy {
         Intrinsics.checkNotNullParameter(name, "name");
         Intrinsics.checkNotNullParameter(status, "status");
         if (Intrinsics.areEqual(event, "SIM_LIMIT")) {
-            if (CollectionsKt.contains(CollectionsKt.listOf((Object[]) new Integer[]{1, 2}), sim)) {
+            if (sim != null && (sim.intValue() == 1 || sim.intValue() == 2)) {
                 return "SIM " + sim + ": limite atingido. Troque o cartão.";
             }
             return null;
         }
         if (Intrinsics.areEqual(event, "SIM_CHANGED")) {
-            if (CollectionsKt.contains(CollectionsKt.listOf((Object[]) new Integer[]{1, 2}), sim)) {
+            if (sim != null && (sim.intValue() == 1 || sim.intValue() == 2)) {
                 return "Cartão SIM " + sim + " atualizado. Verifique o novo cartão no painel.";
             }
             return null;

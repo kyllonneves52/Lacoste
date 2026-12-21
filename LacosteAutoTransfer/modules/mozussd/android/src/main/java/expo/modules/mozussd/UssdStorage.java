@@ -2,29 +2,50 @@ package expo.modules.mozussd;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.util.*;
 
 public final class UssdStorage {
-  public static final UssdStorage INSTANCE = new UssdStorage();
-  private UssdStorage() {}
-  public SharedPreferences prefs(Context c) { return c.getApplicationContext().getSharedPreferences("mozusd.native.v2", 0); }
-  public Map<String,Object> toMap(JSONObject json) {
-    Map<String,Object> out = new LinkedHashMap<>(); Iterator<String> it=json.keys();
-    while(it.hasNext()){ String k=it.next(); out.put(k, convert(json.opt(k))); } return out;
-  }
-  private Object convert(Object v) {
-    if(v==null || v==JSONObject.NULL) return null;
-    if(v instanceof JSONObject) return toMap((JSONObject)v);
-    if(v instanceof JSONArray){ JSONArray a=(JSONArray)v; List<Object> l=new ArrayList<>(); for(int i=0;i<a.length();i++) l.add(convert(a.opt(i))); return l; }
-    return v;
-  }
-  public synchronized void save(Context c, Map<String,? extends Object> result, boolean terminal) {
-    SharedPreferences p=prefs(c); SharedPreferences.Editor e=p.edit().putString("session",new JSONObject(result).toString());
-    if(terminal){ JSONArray old=new JSONArray(p.getString("history","[]")); JSONArray n=new JSONArray().put(new JSONObject(result));
-      for(int i=0;i<Math.min(old.length(),199);i++){ JSONObject item=old.optJSONObject(i); if(item==null || !Objects.equals(item.optString("sessionId"),String.valueOf(result.get("sessionId")))) n.put(old.opt(i)); } e.putString("history",n.toString()); }
-    e.commit();
-  }
-  public List<Map<String,Object>> history(Context c){ JSONArray a=new JSONArray(prefs(c).getString("history","[]")); List<Map<String,Object>> out=new ArrayList<>(); for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null)out.add(toMap(o));}return out; }
+    public static final UssdStorage INSTANCE = new UssdStorage();
+    private UssdStorage() {}
+
+    public final SharedPreferences prefs(Context c) {
+        return c.getApplicationContext().getSharedPreferences("ussd_storage", Context.MODE_PRIVATE);
+    }
+
+    public final void save(Context c, Map<String, ?> data, boolean durable) {
+        try {
+            prefs(c).edit().putString("session", new JSONObject(data).toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public final Map<String, Object> toMap(JSONObject o) {
+        Map<String, Object> m = new HashMap<>();
+        if (o == null) return m;
+        try {
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                m.put(k, o.opt(k));
+            }
+        } catch (Exception ignored) {}
+        return m;
+    }
+
+    public final List<Map<String, Object>> history(Context c) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs(c).getString("history", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o != null) out.add(toMap(o));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
 }

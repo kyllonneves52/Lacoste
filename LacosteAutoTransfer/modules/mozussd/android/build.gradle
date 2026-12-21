@@ -8,11 +8,12 @@ android {
   namespace 'expo.modules.mozussd'
   compileSdkVersion rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
 
-  // Keep Java and Kotlin in separate roots so both compilers see each other cleanly.
   sourceSets {
     main {
+      // Standard Android layout: Java and Kotlin roots separate.
+      // Kotlin interop reads Java sources from the Java source set automatically.
       java.srcDirs = ['src/main/java']
-      kotlin.srcDirs = ['src/main/kotlin', 'src/main/java']
+      kotlin.srcDirs = ['src/main/kotlin']
     }
   }
 
@@ -42,12 +43,4 @@ dependencies {
   implementation platform('com.google.firebase:firebase-bom:33.7.0')
   implementation 'com.google.firebase:firebase-messaging'
   implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
-}
-
-// Help the Kotlin compiler see Java sources in the same module.
-tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-  kotlinOptions {
-    jvmTarget = '17'
-    freeCompilerArgs += ['-Xjvm-default=all']
-  }
 }

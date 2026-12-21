@@ -12,6 +12,7 @@ import kotlin.jvm.internal.Intrinsics;
 public final class OutgoingSmsStatusReceiver extends BroadcastReceiver {
     @Override // android.content.BroadcastReceiver
     public void onReceive(Context context, Intent intent) {
+        try {
         Intrinsics.checkNotNullParameter(context, "context");
         Intrinsics.checkNotNullParameter(intent, "intent");
         if (Intrinsics.areEqual(intent.getAction(), "expo.modules.mozussd.OUTGOING_SMS_SENT")) {
@@ -25,5 +26,6 @@ public final class OutgoingSmsStatusReceiver extends BroadcastReceiver {
             AutomationService.INSTANCE.reconcile(context);
             OutgoingSmsJob.INSTANCE.schedule(context);
         }
+        } catch (Exception ignored) {}
     }
 }

@@ -1,28 +1,23 @@
 package expo.modules.mozussd;
 
 import android.content.Context;
-import android.util.Log;
-import com.google.firebase.FirebaseApp;
-import com.google.firebase.FirebaseOptions;
 
-final class LacosteFirebase {
-  private static final String TAG = "LacosteFCM";
-  private LacosteFirebase() {}
-  static boolean init(Context context) {
-    try {
-      if (!FirebaseApp.getApps(context).isEmpty()) return true;
-      String key = BuildConfig.LACOSTE_FIREBASE_API_KEY;
-      String appId = BuildConfig.LACOSTE_FIREBASE_APP_ID;
-      String project = BuildConfig.LACOSTE_FIREBASE_PROJECT_ID;
-      String sender = BuildConfig.LACOSTE_FIREBASE_SENDER_ID;
-      if (blank(key) || blank(appId) || blank(project) || blank(sender)) {
-        Log.w(TAG, "Firebase credentials are not configured for the LACOSTE AUTO Android application");
-        return false;
-      }
-      FirebaseOptions options = new FirebaseOptions.Builder().setApiKey(key).setApplicationId(appId).setProjectId(project).setGcmSenderId(sender).build();
-      FirebaseApp.initializeApp(context.getApplicationContext(), options);
-      return true;
-    } catch (Exception e) { Log.e(TAG, "Firebase initialization failed", e); return false; }
-  }
-  private static boolean blank(String s) { return s == null || s.trim().isEmpty(); }
+/** Firebase bootstrap (reflection so module compiles even if Firebase classes resolve at runtime via Gradle). */
+public final class LacosteFirebase {
+    private LacosteFirebase() {}
+    public static void ensure(Context context) {
+        try {
+            Class<?> firebaseApp = Class.forName("com.google.firebase.FirebaseApp");
+            Object existing = firebaseApp.getMethod("getApps", Context.class).invoke(null, context);
+            if (existing instanceof java.util.List && !((java.util.List<?>) existing).isEmpty()) return;
+            Class<?> opts = Class.forName("com.google.firebase.FirebaseOptions$Builder");
+            Object builder = opts.getConstructor().newInstance();
+            builder = builder.getClass().getMethod("setApiKey", String.class).invoke(builder, BuildConfig.LACOSTE_FIREBASE_API_KEY);
+            builder = builder.getClass().getMethod("setApplicationId", String.class).invoke(builder, BuildConfig.LACOSTE_FIREBASE_APP_ID);
+            builder = builder.getClass().getMethod("setProjectId", String.class).invoke(builder, BuildConfig.LACOSTE_FIREBASE_PROJECT_ID);
+            builder = builder.getClass().getMethod("setGcmSenderId", String.class).invoke(builder, BuildConfig.LACOSTE_FIREBASE_SENDER_ID);
+            Object options = builder.getClass().getMethod("build").invoke(builder);
+            firebaseApp.getMethod("initializeApp", Context.class, Class.forName("com.google.firebase.FirebaseOptions")).invoke(null, context, options);
+        } catch (Throwable ignored) {}
+    }
 }

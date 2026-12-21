@@ -1,7 +1,7 @@
 package expo.modules.mozussd;
 import android.content.*; import android.provider.Telephony; import android.telephony.*; import java.util.*; import java.util.concurrent.*; import org.json.JSONObject;
 public final class IncomingSmsReceiver extends BroadcastReceiver {
- @Override public void onReceive(Context context, Intent intent){
+ @Override public void onReceive(Context context, Intent intent) {
   if(intent==null||!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction()))return;
   Context app=context.getApplicationContext(); if(!SmsSettings.INSTANCE.enabled(app)||!SmsSettings.INSTANCE.smsPermission(app))return;
   SmsMessage[] parts=Telephony.Sms.Intents.getMessagesFromIntent(intent); if(parts==null||parts.length==0)return;

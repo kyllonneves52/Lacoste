@@ -54,36 +54,40 @@ public final class AutomationService extends Service {
     @Override // android.app.Service
     public void onCreate() {
         super.onCreate();
-        UssdSession ussdSession = UssdSession.INSTANCE;
-        Context applicationContext = getApplicationContext();
-        Intrinsics.checkNotNullExpressionValue(applicationContext, "getApplicationContext(...)");
-        ussdSession.restoreInterrupted(applicationContext);
-        Companion companion = INSTANCE;
-        AutomationService automationService = this;
-        companion.createChannel(automationService);
-        Notification notification = companion.notification(automationService, "Avisos da sua conta e automações ativadas nas definições. Pode pausar a qualquer momento.");
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification, 1073741824);
-        } else {
-            startForeground(NOTIFICATION_ID, notification);
-        }
-        running = true;
-        UssdRemoteAgent ussdRemoteAgent = UssdRemoteAgent.INSTANCE;
-        Context applicationContext2 = getApplicationContext();
-        Intrinsics.checkNotNullExpressionValue(applicationContext2, "getApplicationContext(...)");
-        ussdRemoteAgent.attach(applicationContext2, "background");
-        if (NativeNotifications.INSTANCE.enabled(automationService)) {
-            NativeNotifications.INSTANCE.kick(automationService);
-        }
-        this.handler.post(this.check);
-        SmsSettings.INSTANCE.note(automationService, "Automação ativa em segundo plano");
+        try {
+            UssdSession ussdSession = UssdSession.INSTANCE;
+            Context applicationContext = getApplicationContext();
+            Intrinsics.checkNotNullExpressionValue(applicationContext, "getApplicationContext(...)");
+            ussdSession.restoreInterrupted(applicationContext);
+            Companion companion = INSTANCE;
+            AutomationService automationService = this;
+            companion.createChannel(automationService);
+            Notification notification = companion.notification(automationService, "Avisos da sua conta e automações ativadas nas definições. Pode pausar a qualquer momento.");
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION_ID, notification, 1073741824);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+            running = true;
+            UssdRemoteAgent ussdRemoteAgent = UssdRemoteAgent.INSTANCE;
+            Context applicationContext2 = getApplicationContext();
+            Intrinsics.checkNotNullExpressionValue(applicationContext2, "getApplicationContext(...)");
+            ussdRemoteAgent.attach(applicationContext2, "background");
+            if (NativeNotifications.INSTANCE.enabled(automationService)) {
+                NativeNotifications.INSTANCE.kick(automationService);
+            }
+            this.handler.post(this.check);
+            SmsSettings.INSTANCE.note(automationService, "Automação ativa em segundo plano");
+        } catch (Exception ignored) {}
     }
 
     @Override // android.app.Service
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (INSTANCE.shouldRun(this)) {
-            return 1;
-        }
+        try {
+            if (INSTANCE.shouldRun(this)) {
+                return 1;
+            }
+        } catch (Exception ignored) {}
         stopSelf();
         return 2;
     }

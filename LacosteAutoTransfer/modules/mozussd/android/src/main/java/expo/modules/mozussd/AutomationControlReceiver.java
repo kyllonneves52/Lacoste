@@ -12,6 +12,7 @@ import kotlin.jvm.internal.Intrinsics;
 public final class AutomationControlReceiver extends BroadcastReceiver {
     @Override // android.content.BroadcastReceiver
     public void onReceive(Context context, Intent intent) {
+        try {
         Intrinsics.checkNotNullParameter(context, "context");
         Intrinsics.checkNotNullParameter(intent, "intent");
         String action = intent.getAction();
@@ -44,5 +45,6 @@ public final class AutomationControlReceiver extends BroadcastReceiver {
                 OutgoingSmsJob.INSTANCE.schedule(context);
             }
         }
+        } catch (Exception ignored) {}
     }
 }

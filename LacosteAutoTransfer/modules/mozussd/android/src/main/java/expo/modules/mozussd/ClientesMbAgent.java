@@ -7,6 +7,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import com.google.android.gms.dynamite.descriptors.com.google.mlkit.dynamite.barcode.ModuleDescriptor;
+import com.google.android.material.internal.ViewUtils;
 import expo.modules.interfaces.permissions.PermissionsResponse;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -170,7 +172,7 @@ public final class ClientesMbAgent {
         Integer num;
         Object optString;
         Object obj;
-        Iterator<T> it;
+        Iterator it;
         JSONObject optJSONObject;
         Object opt;
         JSONObject optJSONObject2;
@@ -627,7 +629,7 @@ public final class ClientesMbAgent {
         if (Intrinsics.areEqual(jSONObject.optString("jobId"), jobId)) {
             return jSONObject;
         }
-        Iterator<T> it = UssdStorage.INSTANCE.history(context).iterator();
+        Iterator it = UssdStorage.INSTANCE.history(context).iterator();
         while (true) {
             if (!it.hasNext()) {
                 obj = null;
@@ -702,7 +704,7 @@ public final class ClientesMbAgent {
                 return MapsKt.mapOf(TuplesKt.to("state", "CANCELLED"), TuplesKt.to("resultReady", true), TuplesKt.to("popupClosed", true), TuplesKt.to("code", "*162#"), TuplesKt.to("sim", Integer.valueOf(i)), TuplesKt.to("destinatario_pode_ter_sido_enviado", false), TuplesKt.to("error", "Revendedor pausado durante a consulta; não iniciou USSD"));
             }
         }
-        return UssdSession.start$default(UssdSession.INSTANCE, context2, z ? "*100#" : "*162#", i - 1, list, "DIALER", str, !z, z ? "BALANCE" : "TRANSFER", null, null, 0, null);
+        return UssdSession.start$default(UssdSession.INSTANCE, context2, z ? "*100#" : "*162#", i - 1, list, "DIALER", str, !z, z ? "BALANCE" : "TRANSFER", null, null, ViewUtils.EDGE_TO_EDGE_FLAGS, null);
     }
 
     /* JADX WARN: Code restructure failed: missing block: B:48:0x0147, code lost:
@@ -1793,7 +1795,7 @@ public final class ClientesMbAgent {
         Intrinsics.checkNotNull(openConnection, "null cannot be cast to non-null type java.net.HttpURLConnection");
         HttpURLConnection httpURLConnection = (HttpURLConnection) openConnection;
         try {
-            httpURLConnection.setConnectTimeout(15000);
+            httpURLConnection.setConnectTimeout(ModuleDescriptor.MODULE_VERSION);
             httpURLConnection.setReadTimeout(15000);
             httpURLConnection.setInstanceFollowRedirects(false);
             httpURLConnection.setUseCaches(false);
@@ -1830,7 +1832,7 @@ public final class ClientesMbAgent {
             InputStream errorStream = (200 > responseCode || responseCode >= 300) ? httpURLConnection.getErrorStream() : httpURLConnection.getInputStream();
             if (errorStream != null) {
                 Reader inputStreamReader = new InputStreamReader(errorStream, Charsets.UTF_8);
-                bufferedReader = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, 8192);
+                bufferedReader = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
                 try {
                     String readText = TextStreamsKt.readText(bufferedReader);
                     CloseableKt.closeFinally(bufferedReader, null);

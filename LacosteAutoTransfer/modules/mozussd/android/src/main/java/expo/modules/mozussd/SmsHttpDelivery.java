@@ -100,9 +100,9 @@ public final class SmsHttpDelivery {
                                 InputStream errorStream = responseCode >= 400 ? httpURLConnection.getErrorStream() : httpURLConnection.getInputStream();
                                 if (errorStream != null) {
                                     InputStreamReader inputStreamReader = new InputStreamReader(errorStream, Charsets.UTF_8);
-                                    BufferedReader bufferedReader = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, 8192);
+                                    BufferedReader bufferedReader = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
                                     try {
-                                        str = readTextBounded(bufferedReader, 8192);
+                                        str = readTextBounded(bufferedReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
                                         CloseableKt.closeFinally(bufferedReader, null);
                                     } finally {
                                         try {

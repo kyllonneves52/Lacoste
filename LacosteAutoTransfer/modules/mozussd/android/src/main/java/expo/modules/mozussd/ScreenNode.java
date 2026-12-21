@@ -180,9 +180,20 @@ public final /* data */ class ScreenNode {
     public /* synthetic */ ScreenNode(String str, String str2, String str3, String str4, String str5, boolean z, boolean z2, boolean z3, boolean z4, List list, String str6, int i, DefaultConstructorMarker defaultConstructorMarker) {
         this(str, (i & 2) != 0 ? "" : str2, (i & 4) != 0 ? "" : str3, (i & 8) != 0 ? "" : str4, (i & 16) != 0 ? "" : str5, (i & 32) != 0 ? false : z, (i & 64) != 0 ? false : z2, (i & 128) != 0 ? true : z3, (i & 256) != 0 ? true : z4, (i & 512) != 0 ? CollectionsKt.emptyList() : list, (i & 1024) != 0 ? "" : str6);
     }
+
+
+
+
+
+
+
+
+
+
     public final List<ScreenNode> getChildren() {
         return this.children;
     }
+
 
     public final List<ScreenNode> descendants() {
         if (!this.visible) {
@@ -191,7 +202,7 @@ public final /* data */ class ScreenNode {
         List listOf = CollectionsKt.listOf(this);
         List<ScreenNode> list = this.children;
         ArrayList arrayList = new ArrayList();
-        Iterator<T> it = list.iterator();
+        Iterator it = list.iterator();
         while (it.hasNext()) {
             CollectionsKt.addAll(arrayList, ((ScreenNode) it.next()).descendants());
         }
@@ -206,7 +217,7 @@ public final /* data */ class ScreenNode {
         List listOf = CollectionsKt.listOf(this);
         List<ScreenNode> list = this.children;
         ArrayList arrayList = new ArrayList();
-        Iterator<T> it = list.iterator();
+        Iterator it = list.iterator();
         while (it.hasNext()) {
             CollectionsKt.addAll(arrayList, ((ScreenNode) it.next()).ownedDescendants(owner));
         }
@@ -219,7 +230,7 @@ public final /* data */ class ScreenNode {
 
     public final boolean button() {
         if (!StringsKt.contains(this.className, "Button", true)) {
-            if (!new Regex("button[123]").matches(StringsKt.substringAfterLast$default(this.resourceId, '/', (String) null, 2, (Object) null))) {
+            if (!new Regex("button[123]").matches(afterLastSlash(this.resourceId))) {
                 return false;
             }
         }

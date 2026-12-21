@@ -57,7 +57,7 @@ public final class OutgoingSmsPolicy {
         List<Integer> list = results;
         boolean z = list instanceof Collection;
         if (!z || !list.isEmpty()) {
-            Iterator<T> it = list.iterator();
+            Iterator it = list.iterator();
             while (it.hasNext()) {
                 if (((Integer) it.next()) == null) {
                     return false;

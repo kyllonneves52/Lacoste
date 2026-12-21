@@ -124,7 +124,7 @@ public final class OutgoingSmsStore extends SQLiteOpenHelper {
     public final JSONArray known(long owner) {
         List<JSONObject> rows = rows("SELECT id FROM jobs WHERE owner=? AND status NOT IN ('ACKED','CANCELLED') ORDER BY id LIMIT 100", new String[]{String.valueOf(owner)});
         ArrayList arrayList = new ArrayList(CollectionsKt.collectionSizeOrDefault(rows, 10));
-        Iterator<T> it = rows.iterator();
+        Iterator it = rows.iterator();
         while (it.hasNext()) {
             arrayList.add(Long.valueOf(((JSONObject) it.next()).getLong("id")));
         }
@@ -220,7 +220,7 @@ public final class OutgoingSmsStore extends SQLiteOpenHelper {
     }
 
     public final synchronized void expire(long now) {
-        Iterator<T> it = rows("SELECT * FROM jobs WHERE status='SENDING' AND attempt_started<=?", new String[]{String.valueOf(now - OutgoingSmsPolicy.CALLBACK_TIMEOUT)}).iterator();
+        Iterator it = rows("SELECT * FROM jobs WHERE status='SENDING' AND attempt_started<=?", new String[]{String.valueOf(now - OutgoingSmsPolicy.CALLBACK_TIMEOUT)}).iterator();
         while (it.hasNext()) {
             defer((JSONObject) it.next(), "Sem confirmação Android após 10 minutos; SMS completo volta à fila.", false);
         }
@@ -247,7 +247,7 @@ public final class OutgoingSmsStore extends SQLiteOpenHelper {
     public final List<Map<String, Object>> history(long owner) {
         List<JSONObject> rows = rows("SELECT id,numero,mensagem,sim,tipo,status,attempts,error,next_at FROM jobs WHERE owner=? ORDER BY id DESC LIMIT 30", new String[]{String.valueOf(owner)});
         ArrayList arrayList = new ArrayList(CollectionsKt.collectionSizeOrDefault(rows, 10));
-        Iterator<T> it = rows.iterator();
+        Iterator it = rows.iterator();
         while (it.hasNext()) {
             arrayList.add(UssdStorage.INSTANCE.toMap((JSONObject) it.next()));
         }

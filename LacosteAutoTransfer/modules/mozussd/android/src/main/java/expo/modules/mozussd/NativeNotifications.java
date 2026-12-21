@@ -395,7 +395,7 @@ public final class NativeNotifications {
                                         InputStream inputStream = r5.getInputStream();
                                         Intrinsics.checkNotNullExpressionValue(inputStream, "getInputStream(...)");
                                         Reader inputStreamReader = new InputStreamReader(inputStream, Charsets.UTF_8);
-                                        BufferedReader bufferedReader2 = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, 8192);
+                                        BufferedReader bufferedReader2 = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
                                         try {
                                             BufferedReader bufferedReader3 = bufferedReader2;
                                             r5 = r5;

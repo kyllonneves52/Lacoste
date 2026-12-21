@@ -434,7 +434,7 @@ public final class UssdSession {
                     if (activeSubscriptionInfoList == null) {
                         activeSubscriptionInfoList = CollectionsKt.emptyList();
                     }
-                    Iterator<T> it = activeSubscriptionInfoList.iterator();
+                    Iterator it = activeSubscriptionInfoList.iterator();
                     while (true) {
                         clientesMbSessionGuard = null;
                         if (!it.hasNext()) {
@@ -482,7 +482,7 @@ public final class UssdSession {
                     simSlot = slot;
                     List<UssdStep> list2 = requestedSteps;
                     ArrayList arrayList = new ArrayList(CollectionsKt.collectionSizeOrDefault(list2, 10));
-                    Iterator<T> it2 = list2.iterator();
+                    Iterator it2 = list2.iterator();
                     while (it2.hasNext()) {
                         arrayList.add(new UssdStep(((UssdStep) it2.next()).getInput(), null, 2, null));
                     }
@@ -625,7 +625,7 @@ public final class UssdSession {
                             if (callCapablePhoneAccounts == null) {
                                 callCapablePhoneAccounts = CollectionsKt.emptyList();
                             }
-                            Iterator<T> it3 = callCapablePhoneAccounts.iterator();
+                            Iterator it3 = callCapablePhoneAccounts.iterator();
                             while (true) {
                                 if (!it3.hasNext()) {
                                     obj2 = r6;
@@ -638,7 +638,7 @@ public final class UssdSession {
                             }
                             PhoneAccountHandle phoneAccountHandle = (PhoneAccountHandle) obj2;
                             if (phoneAccountHandle == null) {
-                                Iterator<T> it4 = callCapablePhoneAccounts.iterator();
+                                Iterator it4 = callCapablePhoneAccounts.iterator();
                                 Object obj3 = r6;
                                 boolean z2 = false;
                                 while (true) {
@@ -1477,7 +1477,7 @@ public final class UssdSession {
         if (receiptGuard != null) {
             List<UssdStep> list = steps;
             ArrayList arrayList3 = new ArrayList(CollectionsKt.collectionSizeOrDefault(list, 10));
-            Iterator<T> it2 = list.iterator();
+            Iterator it2 = list.iterator();
             while (it2.hasNext()) {
                 arrayList3.add(((UssdStep) it2.next()).getInput());
             }
@@ -1492,7 +1492,7 @@ public final class UssdSession {
         if (Intrinsics.areEqual(clientesMbSessionGuard6 != null ? clientesMbSessionGuard6.getMode() : null, "TRANSFER")) {
             List<Map<String, Object>> list2 = sends;
             if (!(list2 instanceof Collection) || !list2.isEmpty()) {
-                Iterator<T> it3 = list2.iterator();
+                Iterator it3 = list2.iterator();
                 while (it3.hasNext()) {
                     Map map3 = (Map) it3.next();
                     if (Intrinsics.areEqual(map3.get("step"), (Object) 4) && Intrinsics.areEqual(map3.get(PermissionsResponse.STATUS_KEY), "SENT") && Intrinsics.areEqual(map3.get("verified"), (Object) true)) {
@@ -1520,7 +1520,7 @@ public final class UssdSession {
         pairArr[41] = TuplesKt.to("operatorConfirmation", operatorConfirmation);
         List<Map<String, Object>> list3 = sends;
         ArrayList arrayList4 = new ArrayList(CollectionsKt.collectionSizeOrDefault(list3, 10));
-        Iterator<T> it4 = list3.iterator();
+        Iterator it4 = list3.iterator();
         while (it4.hasNext()) {
             arrayList4.add(MapsKt.toMap((Map) it4.next()));
         }
@@ -1543,7 +1543,7 @@ public final class UssdSession {
         if (activeSubscriptionInfoList == null) {
             activeSubscriptionInfoList = CollectionsKt.emptyList();
         }
-        Iterator<T> it = activeSubscriptionInfoList.iterator();
+        Iterator it = activeSubscriptionInfoList.iterator();
         while (true) {
             if (!it.hasNext()) {
                 obj = null;
@@ -1575,7 +1575,7 @@ public final class UssdSession {
             Intrinsics.checkNotNullExpressionValue(callCapablePhoneAccounts, "getCallCapablePhoneAccounts(...)");
             List<PhoneAccountHandle> list = callCapablePhoneAccounts;
             ArrayList arrayList = new ArrayList(CollectionsKt.collectionSizeOrDefault(list, 10));
-            Iterator<T> it2 = list.iterator();
+            Iterator it2 = list.iterator();
             while (it2.hasNext()) {
                 arrayList.add(((PhoneAccountHandle) it2.next()).getId());
             }

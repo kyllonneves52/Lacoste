@@ -58,7 +58,7 @@ public final class IncomingSmsReceiver extends BroadcastReceiver {
                 if (activeSubscriptionInfoList == null) {
                     activeSubscriptionInfoList = CollectionsKt.emptyList();
                 }
-                Iterator<T> it = activeSubscriptionInfoList.iterator();
+                Iterator it = activeSubscriptionInfoList.iterator();
                 while (true) {
                     if (!it.hasNext()) {
                         obj = null;

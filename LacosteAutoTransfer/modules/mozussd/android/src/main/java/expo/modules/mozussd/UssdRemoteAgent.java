@@ -52,7 +52,7 @@ public final class UssdRemoteAgent {
     private static volatile String message = "Gatilho ainda não configurado";
     private static volatile String activeJob = "";
     private static String progressHash = "";
-    private static final Set<String> terminalStates = SetsKt.setOf((Object[]) new String[]{"COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"});
+    private static final Set<String> terminalStates = new java.util.HashSet<String>(java.util.Arrays.asList("COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"));
 
     private UssdRemoteAgent() {
     }
@@ -147,7 +147,7 @@ public final class UssdRemoteAgent {
         pairArr[0] = TuplesKt.to("message", message);
         pairArr[1] = TuplesKt.to("lastContact", Long.valueOf(lastContact));
         pairArr[2] = TuplesKt.to("activeJobId", activeJob);
-        pairArr[3] = TuplesKt.to("connected", Boolean.valueOf(UssdAccessibilityService.Companion.getInstance() != null));
+        pairArr[3] = TuplesKt.to("connected", Boolean.valueOf(UssdAccessibilityService.INSTANCE.getInstance() != null));
         return MapsKt.mapOf(pairArr);
     }
 
@@ -183,12 +183,12 @@ public final class UssdRemoteAgent {
             }
         }
         jSONObject = new JSONObject();
-        for (String str : CollectionsKt.listOf((Object[]) new String[]{"baseUrl", "deviceId", "deviceToken", "webhookUrl", "name"})) {
+        for (String str : java.util.Arrays.<String>asList("baseUrl", "deviceId", "deviceToken", "webhookUrl", "name")) {
             jSONObject.put(str, config.optString(str));
         }
         jSONObject.put("enabled", config.optBoolean("enabled"));
         prefs.edit().putString("remote.config", jSONObject.toString()).commit();
-        if (UssdAccessibilityService.Companion.getInstance() != null) {
+        if (UssdAccessibilityService.INSTANCE.getInstance() != null) {
             attach$default(this, context, null, 2, null);
         }
         return UssdStorage.INSTANCE.toMap(jSONObject);
@@ -241,7 +241,7 @@ public final class UssdRemoteAgent {
         boolean isDeviceLocked = ((KeyguardManager) systemService).isDeviceLocked();
         Object systemService2 = context.getSystemService("power");
         Intrinsics.checkNotNull(systemService2, "null cannot be cast to non-null type android.os.PowerManager");
-        return (isDeviceLocked || !((PowerManager) systemService2).isInteractive() || UssdSession.INSTANCE.active() || context.checkSelfPermission("android.permission.CALL_PHONE") != 0 || context.checkSelfPermission("android.permission.READ_PHONE_STATE") != 0 || (companion = UssdAccessibilityService.Companion.getInstance()) == null || companion.hasOpenPhonePopup()) ? false : true;
+        return (isDeviceLocked || !((PowerManager) systemService2).isInteractive() || UssdSession.INSTANCE.active() || context.checkSelfPermission("android.permission.CALL_PHONE") != 0 || context.checkSelfPermission("android.permission.READ_PHONE_STATE") != 0 || (companion = UssdAccessibilityService.INSTANCE.getInstance()) == null || companion.hasOpenPhonePopup()) ? false : true;
     }
 
     private final void tick(final Context context) {
@@ -389,54 +389,39 @@ public final class UssdRemoteAgent {
         return Unit.INSTANCE;
     }
 
-    private final JSONObject request(String endpoint, String token, JSONObject payload) {
-        URLConnection openConnection = new URL(endpoint).openConnection();
-        Intrinsics.checkNotNull(openConnection, "null cannot be cast to non-null type java.net.HttpURLConnection");
-        HttpURLConnection httpURLConnection = (HttpURLConnection) openConnection;
+    private final JSONObject request(String endpoint, String token, JSONObject payload) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
         try {
-            httpURLConnection.setConnectTimeout(15000);
-            httpURLConnection.setReadTimeout(30000);
-            httpURLConnection.setInstanceFollowRedirects(false);
-            httpURLConnection.setRequestMethod("POST");
-            httpURLConnection.setDoOutput(true);
-            httpURLConnection.setRequestProperty("Authorization", "Bearer " + token);
-            httpURLConnection.setRequestProperty("Content-Type", "application/json");
-            httpURLConnection.setRequestProperty("Accept", "application/json");
-            BufferedReader outputStream = httpURLConnection.getOutputStream();
-            try {
-                String jSONObject = payload.toString();
-                Intrinsics.checkNotNullExpressionValue(jSONObject, "toString(...)");
-                byte[] bytes = jSONObject.getBytes(Charsets.UTF_8);
-                Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
-                outputStream.write(bytes);
-                Unit unit = Unit.INSTANCE;
-                CloseableKt.closeFinally(outputStream, null);
-                int responseCode = httpURLConnection.getResponseCode();
-                if (200 > responseCode || responseCode >= 300) {
-                    throw new IllegalStateException(("HTTP " + responseCode).toString());
-                }
-                InputStream inputStream = httpURLConnection.getInputStream();
-                Intrinsics.checkNotNullExpressionValue(inputStream, "getInputStream(...)");
-                Reader inputStreamReader = new InputStreamReader(inputStream, Charsets.UTF_8);
-                outputStream = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, 8192);
-                try {
-                    String readText = TextStreamsKt.readText(outputStream);
-                    CloseableKt.closeFinally(outputStream, null);
-                    if (readText.length() > 1000000) {
-                        throw new IllegalArgumentException("Resposta demasiado grande".toString());
-                    }
-                    lastContact = System.currentTimeMillis();
-                    return new JSONObject(readText);
-                } finally {
-                }
-            } finally {
-                try {
-                    throw th;
-                } finally {
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            connection.setInstanceFollowRedirects(false);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            connection.setRequestProperty("Accept", "application/json");
+            byte[] body = payload.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            try (java.io.OutputStream out = connection.getOutputStream()) {
+                out.write(body);
+                out.flush();
+            }
+            int code = connection.getResponseCode();
+            java.io.InputStream stream = (code >= 200 && code < 300)
+                    ? connection.getInputStream() : connection.getErrorStream();
+            StringBuilder response = new StringBuilder();
+            if (stream != null) {
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) response.append(line).append('\n');
                 }
             }
+            if (code < 200 || code >= 300) throw new IllegalStateException("HTTP " + code + ": " + response);
+            if (response.length() > 1000000) throw new IllegalArgumentException("Resposta demasiado grande");
+            lastContact = System.currentTimeMillis();
+            return new JSONObject(response.toString());
         } finally {
-            httpURLConnection.disconnect();
+            connection.disconnect();
         }
     }
 }

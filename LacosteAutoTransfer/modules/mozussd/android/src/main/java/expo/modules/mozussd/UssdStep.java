@@ -65,4 +65,7 @@ public final /* data */ class UssdStep {
 
     public /* synthetic */ UssdStep(String str, String str2, int i, DefaultConstructorMarker defaultConstructorMarker) {
         this(str, (i & 2) != 0 ? null : str2);
-    }}
+    }
+
+
+}

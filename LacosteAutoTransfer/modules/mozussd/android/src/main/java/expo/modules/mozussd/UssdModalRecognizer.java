@@ -11,6 +11,8 @@ import java.util.Set;
 import kotlin.Metadata;
 import kotlin.collections.CollectionsKt;
 import kotlin.collections.SetsKt;
+import java.util.Arrays;
+import java.util.HashSet;
 import kotlin.comparisons.ComparisonsKt;
 import kotlin.jvm.internal.Intrinsics;
 import kotlin.text.Regex;
@@ -21,10 +23,12 @@ import kotlin.text.StringsKt;
 /* loaded from: /home/workdir/artifacts/VendaAuto_Recovered/FINAL_RECOVERY/dex/classes3.dex */
 public final class UssdModalRecognizer {
     public static final UssdModalRecognizer INSTANCE = new UssdModalRecognizer();
-    private static final Set<String> ownPackages = SetsKt.setOf((Object[]) new String[]{com.lacoste.auto.BuildConfig.APPLICATION_ID, "com.mozchats.vendaauto", "com.mozchats.mozussd"});
-    private static final Set<String> positive = SetsKt.setOf((Object[]) new String[]{"enviar", "send", "ok", "okay", "continuar", "continue", "confirmar", "confirm", "responder", "reply", "submit", "submeter", "next", "seguinte", "done", "concluir"});
-    private static final Set<String> negative = SetsKt.setOf((Object[]) new String[]{"cancelar", "cancel", "fechar", "close", "voltar", "back", "dismiss", "dispensar", "sair"});
-    private static final Set<String> acknowledgements = SetsKt.setOf((Object[]) new String[]{"ok", "okay", "done", "concluir", "fechar", "close", "dismiss", "dispensar", "sair", "exit"});
+    private static final Set<String> ownPackages = new HashSet<String>(Arrays.asList("com.mozchats.vendaauto", "com.mozchats.mozussd"));
+    private static final Set<String> positive = new HashSet<String>(Arrays.asList("enviar", "send", "ok", "okay", "continuar", "continue", "confirmar", "confirm", "responder", "reply", "submit", "submeter", "next", "seguinte", "done", "concluir"));
+    private static final Set<String> negative = new HashSet<String>(Arrays.asList("cancelar", "cancel", "fechar", "close", "voltar", "back", "dismiss", "dispensar", "sair"));
+    private static final Set<String> acknowledgements = new HashSet<String>(Arrays.asList("ok", "okay", "done", "concluir", "fechar", "close", "dismiss", "dispensar", "sair", "exit"));
+
+    private static String afterLastSlash(String value) { if (value == null) return ""; int i = value.lastIndexOf('/'); return i >= 0 ? value.substring(i + 1) : value; }
 
     private UssdModalRecognizer() {
     }
@@ -51,21 +55,21 @@ public final class UssdModalRecognizer {
         if (!node.getVisible() || !node.getEnabled() || !node.getClickable() || cancel(node)) {
             return false;
         }
-        String substringAfterLast$default = StringsKt.substringAfterLast$default(node.getResourceId(), '/', (String) null, 2, (Object) null);
+        String substringAfterLast$default = afterLastSlash(node.getResourceId());
         Locale ROOT = Locale.ROOT;
         Intrinsics.checkNotNullExpressionValue(ROOT, "ROOT");
         String lowerCase = substringAfterLast$default.toLowerCase(ROOT);
         Intrinsics.checkNotNullExpressionValue(lowerCase, "toLowerCase(...)");
-        return (node.button() && matches(node.label(), positive)) || Intrinsics.areEqual(lowerCase, "button1") || SetsKt.setOf((Object[]) new String[]{"send", "send_button", "sendbutton", "positive", "positive_button"}).contains(lowerCase);
+        return (node.button() && matches(node.label(), positive)) || Intrinsics.areEqual(lowerCase, "button1") || new HashSet<String>(Arrays.asList("send", "send_button", "sendbutton", "positive", "positive_button")).contains(lowerCase);
     }
 
     private final boolean dialogAnchor(ScreenNode node) {
-        String substringAfterLast$default = StringsKt.substringAfterLast$default(node.getResourceId(), '/', (String) null, 2, (Object) null);
+        String substringAfterLast$default = afterLastSlash(node.getResourceId());
         Locale ROOT = Locale.ROOT;
         Intrinsics.checkNotNullExpressionValue(ROOT, "ROOT");
         String lowerCase = substringAfterLast$default.toLowerCase(ROOT);
         Intrinsics.checkNotNullExpressionValue(lowerCase, "toLowerCase(...)");
-        return StringsKt.contains(node.getClassName(), "Dialog", true) || StringsKt.contains$default(lowerCase, "ussd", false, 2, (Object) null) || SetsKt.setOf((Object[]) new String[]{"parentpanel", "alert_dialog", "alertdialog", "dialog", "dialog_root", "dialog_layout", "ussd_dialog", "ussd_dialog_container", "ussdalert"}).contains(lowerCase);
+        return StringsKt.contains(node.getClassName(), "Dialog", true) || StringsKt.contains$default(lowerCase, "ussd", false, 2, (Object) null) || new HashSet<String>(Arrays.asList("parentpanel", "alert_dialog", "alertdialog", "dialog", "dialog_root", "dialog_layout", "ussd_dialog", "ussd_dialog_container", "ussdalert")).contains(lowerCase);
     }
 
     public static /* synthetic */ UssdPopup recognize$default(UssdModalRecognizer ussdModalRecognizer, ScreenNode screenNode, String str, int i, Set set, boolean z, boolean z2, boolean z3, int i2, Object obj) {
@@ -133,7 +137,7 @@ public final class UssdModalRecognizer {
         String str;
         Iterator it;
         Iterator it2;
-        Iterator<T> it3;
+        Iterator it3;
         boolean z2;
         ScreenNode screenNode2;
         ArrayList arrayList;
@@ -204,7 +208,7 @@ public final class UssdModalRecognizer {
                         }
                     }
                 }
-                Iterator<T> it5 = ownedDescendants2.iterator();
+                Iterator it5 = ownedDescendants2.iterator();
                 while (true) {
                     if (!it5.hasNext()) {
                         obj = null;
@@ -216,7 +220,7 @@ public final class UssdModalRecognizer {
                     }
                 }
                 ScreenNode screenNode6 = (ScreenNode) obj;
-                Iterator<T> it6 = ownedDescendants2.iterator();
+                Iterator it6 = ownedDescendants2.iterator();
                 while (true) {
                     if (!it6.hasNext()) {
                         obj2 = null;
@@ -229,7 +233,7 @@ public final class UssdModalRecognizer {
                     }
                 }
                 ScreenNode screenNode8 = (ScreenNode) obj2;
-                Iterator<T> it7 = ownedDescendants2.iterator();
+                Iterator it7 = ownedDescendants2.iterator();
                 while (true) {
                     c = 3;
                     if (!it7.hasNext()) {
@@ -259,7 +263,7 @@ public final class UssdModalRecognizer {
                         List<ScreenNode> children = screenNode11.getChildren();
                         c2 = c;
                         if (!(children instanceof Collection) || !children.isEmpty()) {
-                            Iterator<T> it8 = children.iterator();
+                            Iterator it8 = children.iterator();
                             while (it8.hasNext()) {
                                 if (((ScreenNode) it8.next()).getVisible()) {
                                     break;
@@ -319,7 +323,7 @@ public final class UssdModalRecognizer {
                         list = sortedWith;
                     } else {
                         list = sortedWith;
-                        String substringAfterLast$default = StringsKt.substringAfterLast$default(resourceId3, '/', (String) null, i2, (Object) null);
+                        String substringAfterLast$default = afterLastSlash(resourceId3);
                         if (substringAfterLast$default != null) {
                             Locale ROOT = Locale.ROOT;
                             Intrinsics.checkNotNullExpressionValue(ROOT, "ROOT");
@@ -333,7 +337,7 @@ public final class UssdModalRecognizer {
                                 while (it.hasNext()) {
                                     Object next = it.next();
                                     Iterator it11 = it;
-                                    if (!StringsKt.contains(StringsKt.substringAfterLast$default(((ScreenNode) next).getResourceId(), '/', (String) null, 2, (Object) null), "title", true)) {
+                                    if (!StringsKt.contains(afterLastSlash(((ScreenNode) next).getResourceId()), "title", true)) {
                                         arrayList13.add(next);
                                     }
                                     it = it11;
@@ -645,7 +649,7 @@ public final class UssdModalRecognizer {
     public final boolean forbiddenInput(String resourceId) {
         Intrinsics.checkNotNullParameter(resourceId, "resourceId");
         Set of = SetsKt.setOf((Object[]) new String[]{"digits", "dialpad", "dialpad_input", "dialpad_digits", "dialpad_edit_text", "search_src_text", "search_view", "search_box", "search_field", "phone_number", "phone_number_input"});
-        String substringAfterLast$default = StringsKt.substringAfterLast$default(resourceId, '/', (String) null, 2, (Object) null);
+        String substringAfterLast$default = afterLastSlash(resourceId);
         Locale ROOT = Locale.ROOT;
         Intrinsics.checkNotNullExpressionValue(ROOT, "ROOT");
         String lowerCase = substringAfterLast$default.toLowerCase(ROOT);

@@ -6,11 +6,12 @@ version = '0.9.1-recovered'
 
 android {
   namespace 'expo.modules.mozussd'
-  // Java sources are compiled by javac; Kotlin sources stay in the Kotlin source set.
-  // The Kotlin compiler also needs the Java source root for mixed-language symbol resolution.
+  // Android's Kotlin plugin derives Kotlin compile source roots from the
+  // Android Java source set. Keep BOTH roots here so Kotlin sees Java types
+  // during compileDebugKotlin and javac sees the Java implementation sources.
   sourceSets {
     main {
-      java.srcDirs = ['src/main/java']
+      java.srcDirs = ['src/main/java', 'src/main/kotlin']
     }
   }
   compileSdkVersion rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
@@ -30,16 +31,6 @@ android {
   }
 }
 
-// Kotlin 2.x does not reliably infer the Java source roots for this recovered
-// mixed Java/Kotlin module. Expose Java sources to Kotlin for symbol resolution;
-// AGP still compiles the Java files once through compileDebugJavaWithJavac.
-kotlin {
-  sourceSets {
-    main {
-      kotlin.srcDirs = ['src/main/kotlin', 'src/main/java']
-    }
-  }
-}
 
 dependencies {
   implementation project(':expo-modules-core')

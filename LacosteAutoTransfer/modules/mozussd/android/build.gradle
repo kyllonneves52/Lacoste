@@ -8,7 +8,7 @@ android {
   namespace 'expo.modules.mozussd'
   sourceSets {
     main {
-      java.srcDirs = ['src/main/java']
+      java.srcDirs = ['src/main/java', 'src/main/kotlin']
     }
   }
   compileSdkVersion rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
@@ -34,14 +34,4 @@ dependencies {
   implementation platform('com.google.firebase:firebase-bom:33.7.0')
   implementation 'com.google.firebase:firebase-messaging'
   implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
-}
-
-// Kotlin and Java sources stay in their conventional separate source roots.
-// This lets Kotlin compile against the Java sources in src/main/java.
-kotlin {
-  sourceSets {
-    main {
-      kotlin.srcDirs = ['src/main/kotlin']
-    }
-  }
 }

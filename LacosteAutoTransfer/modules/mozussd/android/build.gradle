@@ -6,8 +6,6 @@ version = '0.9.1-recovered'
 
 android {
   namespace 'expo.modules.mozussd'
-  // Declare explicitly the mixed Java/Kotlin source root so Kotlin can resolve
-  // the existing Java implementation classes in this module.
   sourceSets {
     main {
       java.srcDirs = ['src/main/java']
@@ -38,11 +36,12 @@ dependencies {
   implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
 }
 
-
+// Kotlin and Java sources stay in their conventional separate source roots.
+// This lets Kotlin compile against the Java sources in src/main/java.
 kotlin {
   sourceSets {
     main {
-      kotlin.srcDirs += ['src/main/java']
+      kotlin.srcDirs = ['src/main/kotlin']
     }
   }
 }

@@ -43,7 +43,7 @@ object SmsForwarder {
             val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
             lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Lacoste:SmsDelivery")
             lock.acquire(660_000L)
-            val payment = next["channel"] == "pagamento"
+            val payment = next["channel"]?.toString() == "pagamento"
             val payload = if (payment) JSONObject().put("eventId", next["sms_id"]).put("text", next["body"]).put("sender", next["sender"]).put("receivedAt", next["received_at"]).put("sentAt", next["sent_at"]).put("sim", next["sim"] ?: JSONObject.NULL) else JSONObject().put("texto", next["body"])
             val token = SmsSecrets.INSTANCE.open(next["key"].toString())
             val bytes = payload.toString().toByteArray(Charsets.UTF_8)

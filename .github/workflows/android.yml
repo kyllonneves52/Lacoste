@@ -82,10 +82,7 @@ jobs:
           set -euo pipefail
           mkdir -p android
           touch android/gradle.properties
-          for setting in \\
-            'android.enableProguardInReleaseBuilds=true' \\
-            'android.enableShrinkResourcesInReleaseBuilds=true' \\
-            'reactNativeArchitectures=arm64-v8a'; do
+          for setting in 'android.enableProguardInReleaseBuilds=true' 'android.enableShrinkResourcesInReleaseBuilds=true' 'reactNativeArchitectures=arm64-v8a'; do
             key="${setting%%=*}"
             if ! grep -q "^${key}=" android/gradle.properties; then
               echo "$setting" >> android/gradle.properties

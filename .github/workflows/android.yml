@@ -38,7 +38,7 @@ jobs:
             done
           fi
           if [ -z "$DIR" ] || [ ! -f "$DIR/package.json" ]; then
-            echo "::error::Não encontrei a pasta do app Expo (mobile/package.json). Estrutura do repo:"
+            echo "::error::Não encontrei a pasta do app Expo."
             find . -maxdepth 3 -type d -not -path '*/.git*' | head -50
             exit 1
           fi
@@ -80,9 +80,6 @@ jobs:
         working-directory: ${{ steps.proj.outputs.dir }}
         run: |
           set -euo pipefail
-          echo "PWD=$(pwd)"
-          ls -la
-          test -f package.json
           npm install --no-audit --no-fund --legacy-peer-deps
 
       - name: Expo prebuild (Android)
@@ -111,27 +108,82 @@ jobs:
             cp "$SRC" "$DIR/android/app/google-services.json"
             echo "Copied $SRC"
           else
-            echo "No google-services.json found (optional for debug)"
+            echo "No google-services.json found (optional)"
           fi
 
-      - name: Compile debug APK
+      # ====== CORREÇÕES: RELEASE + ABI + MINIFY ======
+      - name: Configure release build (ABI + minify + signing)
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          set -euo pipefail
+
+          # 1. Só compilar para armeabi-v7a (remove arm64-v8a, x86, x86_64)
+          if grep -q "reactNativeArchitectures" android/gradle.properties 2>/dev/null; then
+            sed -i 's/reactNativeArchitectures=.*/reactNativeArchitectures=armeabi-v7a/' android/gradle.properties
+          else
+            echo "reactNativeArchitectures=armeabi-v7a" >> android/gradle.properties
+          fi
+          echo ">>> Arquiteturas:"
+          grep reactNativeArchitectures android/gradle.properties || true
+
+          # 2. Forçar release a usar debug keystore + minifyEnabled + shrinkResources
+          python3 - << 'PYEOF'
+          import re, pathlib
+          path = pathlib.Path("android/app/build.gradle")
+          if not path.exists():
+              print("ERRO: android/app/build.gradle não encontrado")
+              exit(1)
+          text = path.read_text()
+
+          new_release = '''
+      release {
+          // Usar debug keystore por agora (instalável em qualquer telemóvel)
+          signingConfig signingConfigs.debug
+          minifyEnabled true
+          shrinkResources true
+          proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+      }
+  '''
+          # Tenta substituir o bloco release existente
+          text2 = re.sub(
+              r'release\s*\{[^}]*\}',
+              new_release.strip(),
+              text,
+              count=1,
+              flags=re.DOTALL
+          )
+          if text2 == text:
+              # Se não encontrou bloco release, tenta inserir dentro de buildTypes
+              text2 = re.sub(
+                  r'(buildTypes\s*\{)',
+                  r'\1\n' + new_release,
+                  text,
+                  count=1
+              )
+          path.write_text(text2)
+          print(">>> build.gradle atualizado (release + minify + debug signing)")
+          PYEOF
+
+          echo ">>> Bloco release no build.gradle:"
+          grep -A 12 "release {" android/app/build.gradle || true
+
+      - name: Compile RELEASE APK
         working-directory: ${{ steps.proj.outputs.dir }}/android
         env:
           NODE_ENV: production
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace \
+          ./gradlew assembleRelease --no-daemon --stacktrace \
             -PLACOSTE_FIREBASE_API_KEY="AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU" \
             -PLACOSTE_FIREBASE_APP_ID="1:417979947808:android:9178109ced005284555545" \
             -PLACOSTE_FIREBASE_PROJECT_ID="lacoste-auto" \
             -PLACOSTE_FIREBASE_SENDER_ID="417979947808"
 
-      - name: Upload APK
+      - name: Upload RELEASE APK
         uses: actions/upload-artifact@v4
         with:
-          name: lacoste-auto-android-debug
+          name: lacoste-auto-android-release
           path: |
-            ${{ steps.proj.outputs.dir }}/android/app/build/outputs/apk/debug/*.apk
+            ${{ steps.proj.outputs.dir }}/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-          compression-level: 0

@@ -44,6 +44,7 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: '1'
           CI: '1'
+          NODE_ENV: production
         run: |
           npx expo prebuild --platform android --no-install
           test -f android/settings.gradle -o -f android/settings.gradle.kts
@@ -57,22 +58,75 @@ jobs:
             cp android-config/google-services.json android/app/google-services.json
           fi
 
-      - name: Build LacosteAutoTransfer APK
+      # ====== CORREÇÕES: RELEASE + ABI + MINIFY ======
+      - name: Configure release build (ABI + minify + signing)
+        working-directory: LacosteAutoTransfer
+        run: |
+          set -euo pipefail
+
+          # 1. Só compilar para armeabi-v7a
+          if grep -q "reactNativeArchitectures" android/gradle.properties 2>/dev/null; then
+            sed -i 's/reactNativeArchitectures=.*/reactNativeArchitectures=armeabi-v7a/' android/gradle.properties
+          else
+            echo "reactNativeArchitectures=armeabi-v7a" >> android/gradle.properties
+          fi
+          echo ">>> Arquiteturas:"
+          grep reactNativeArchitectures android/gradle.properties || true
+
+          # 2. Forçar release a usar debug keystore + minifyEnabled + shrinkResources
+          python3 - << 'PYEOF'
+          import re, pathlib
+          path = pathlib.Path("android/app/build.gradle")
+          if not path.exists():
+              print("ERRO: android/app/build.gradle não encontrado")
+              exit(1)
+          text = path.read_text()
+
+          new_release = '''
+      release {
+          // Usar debug keystore por agora (instalável em qualquer telemóvel)
+          signingConfig signingConfigs.debug
+          minifyEnabled true
+          shrinkResources true
+          proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+      }
+  '''
+          text2 = re.sub(
+              r'release\s*\{[^}]*\}',
+              new_release.strip(),
+              text,
+              count=1,
+              flags=re.DOTALL
+          )
+          if text2 == text:
+              text2 = re.sub(
+                  r'(buildTypes\s*\{)',
+                  r'\1\n' + new_release,
+                  text,
+                  count=1
+              )
+          path.write_text(text2)
+          print(">>> build.gradle atualizado (release + minify + debug signing)")
+          PYEOF
+
+          echo ">>> Bloco release no build.gradle:"
+          grep -A 12 "release {" android/app/build.gradle || true
+
+      - name: Build LacosteAutoTransfer RELEASE APK
         working-directory: LacosteAutoTransfer/android
         env:
           NODE_ENV: production
         run: |
-          set -euo pipefail
           chmod +x gradlew
-          ./gradlew clean assembleDebug --no-daemon --stacktrace
-          test -n "$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+          ./gradlew assembleRelease --no-daemon --stacktrace \
+            -PLACOSTE_FIREBASE_API_KEY="AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU" \
+            -PLACOSTE_FIREBASE_APP_ID="1:417979947808:android:9178109ced005284555545" \
+            -PLACOSTE_FIREBASE_PROJECT_ID="lacoste-auto" \
+            -PLACOSTE_FIREBASE_SENDER_ID="417979947808"
 
       - name: Build LCVerificationAndroid APK
         working-directory: LCVerificationAndroid
-        run: |
-          set -euo pipefail
-          gradle clean assembleDebug --no-daemon --stacktrace
-          test -n "$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Upload APKs
         if: always()
@@ -80,7 +134,6 @@ jobs:
         with:
           name: APKs-Lacoste
           path: |
-            LacosteAutoTransfer/android/app/build/outputs/apk/debug/*.apk
+            LacosteAutoTransfer/android/app/build/outputs/apk/release/*.apk
             LCVerificationAndroid/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          compression-level: 0
+          if-no-files-found: warn

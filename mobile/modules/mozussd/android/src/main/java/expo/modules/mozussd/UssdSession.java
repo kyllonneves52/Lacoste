@@ -35,8 +35,6 @@ import kotlin.Unit;
 import kotlin.collections.CollectionsKt;
 import kotlin.collections.MapsKt;
 import kotlin.collections.SetsKt;
-import kotlin.enums.EnumEntries;
-import kotlin.enums.EnumEntriesKt;
 import kotlin.jvm.internal.Intrinsics;
 import kotlin.ranges.RangesKt;
 import kotlin.text.Regex;
@@ -128,49 +126,22 @@ public final class UssdSession {
     /* compiled from: MozUssdModule.kt */
     @Metadata(d1 = {"\u0000\f\n\u0002\u0018\u0002\n\u0002\u0010\u0010\n\u0002\b\u0012\b\u0086\u0081\u0002\u0018\u00002\b\u0012\u0004\u0012\u00020\u00000\u0001B\t\b\u0002¢\u0006\u0004\b\u0002\u0010\u0003j\u0002\b\u0004j\u0002\b\u0005j\u0002\b\u0006j\u0002\b\u0007j\u0002\b\bj\u0002\b\tj\u0002\b\nj\u0002\b\u000bj\u0002\b\fj\u0002\b\rj\u0002\b\u000ej\u0002\b\u000fj\u0002\b\u0010j\u0002\b\u0011j\u0002\b\u0012¨\u0006\u0013"}, d2 = {"Lexpo/modules/mozussd/UssdSession$State;", "", "<init>", "(Ljava/lang/String;I)V", "IDLE", "DIALING", "WAITING_MENU", "MENU_DETECTED", "SENDING_RESPONSE", "WAITING_RESULT", "WAITING_CONFIRMATION", "CLOSING_MODAL", "PAUSED_MENU", "PAUSED_SENSITIVE", "COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED", "mozusd_release"}, k = 1, mv = {2, 1, 0}, xi = 48)
     /* loaded from: /home/workdir/artifacts/VendaAuto_Recovered/FINAL_RECOVERY/dex/classes3.dex */
-    public static final class State {
-        private static final /* synthetic */ EnumEntries $ENTRIES;
-        private static final /* synthetic */ State[] $VALUES;
-        public static final State IDLE = new State("IDLE", 0);
-        public static final State DIALING = new State("DIALING", 1);
-        public static final State WAITING_MENU = new State("WAITING_MENU", 2);
-        public static final State MENU_DETECTED = new State("MENU_DETECTED", 3);
-        public static final State SENDING_RESPONSE = new State("SENDING_RESPONSE", 4);
-        public static final State WAITING_RESULT = new State("WAITING_RESULT", 5);
-        public static final State WAITING_CONFIRMATION = new State("WAITING_CONFIRMATION", 6);
-        public static final State CLOSING_MODAL = new State("CLOSING_MODAL", 7);
-        public static final State PAUSED_MENU = new State("PAUSED_MENU", 8);
-        public static final State PAUSED_SENSITIVE = new State("PAUSED_SENSITIVE", 9);
-        public static final State COMPLETED = new State("COMPLETED", 10);
-        public static final State SUCCESS = new State("SUCCESS", 11);
-        public static final State FAILED = new State("FAILED", 12);
-        public static final State UNKNOWN = new State("UNKNOWN", 13);
-        public static final State CANCELLED = new State("CANCELLED", 14);
-
-        private static final /* synthetic */ State[] $values() {
-            return new State[]{IDLE, DIALING, WAITING_MENU, MENU_DETECTED, SENDING_RESPONSE, WAITING_RESULT, WAITING_CONFIRMATION, CLOSING_MODAL, PAUSED_MENU, PAUSED_SENSITIVE, COMPLETED, SUCCESS, FAILED, UNKNOWN, CANCELLED};
-        }
-
-        public static EnumEntries<State> getEntries() {
-            return $ENTRIES;
-        }
-
-        static {
-            State[] $values = $values();
-            $VALUES = $values;
-            $ENTRIES = EnumEntriesKt.enumEntries($values);
-        }
-
-        private State(String str, int i) {
-        }
-
-        public static State valueOf(String str) {
-            return (State) Enum.valueOf(State.class, str);
-        }
-
-        public static State[] values() {
-            return (State[]) $VALUES.clone();
-        }
+    public enum State {
+        IDLE,
+        DIALING,
+        WAITING_MENU,
+        MENU_DETECTED,
+        SENDING_RESPONSE,
+        WAITING_RESULT,
+        WAITING_CONFIRMATION,
+        CLOSING_MODAL,
+        PAUSED_MENU,
+        PAUSED_SENSITIVE,
+        COMPLETED,
+        SUCCESS,
+        FAILED,
+        UNKNOWN,
+        CANCELLED
     }
 
     private UssdSession() {
@@ -181,32 +152,30 @@ public final class UssdSession {
     }
 
     public final synchronized boolean shouldInspect() {
-        boolean z;
         if (!active()) {
-            z = completion.getWatching();
+            return completion.getWatching();
         }
-        return z;
+        return true;
     }
 
     public final synchronized boolean canReadReceiptResponse(String packageName) {
-        boolean z;
         Intrinsics.checkNotNullParameter(packageName, "packageName");
         if (shouldInspect() && receiptGuard != null) {
             Context context2 = context;
-            z = Intrinsics.areEqual(packageName, context2 != null ? context2.getPackageName() : null) ? false : true;
+            String self = context2 != null ? context2.getPackageName() : null;
+            return !Intrinsics.areEqual(packageName, self);
         }
-        return z;
+        return false;
     }
 
     public final synchronized boolean canCloseCompletedPopup() {
-        boolean z;
         if (state == State.CLOSING_MODAL) {
             UssdCompletionTracker ussdCompletionTracker = completion;
             if (ussdCompletionTracker.getCompleted()) {
-                z = ussdCompletionTracker.getClosed() ? false : true;
+                return !ussdCompletionTracker.getClosed();
             }
         }
-        return z;
+        return false;
     }
 
     /* JADX WARN: Multi-variable type inference failed */
@@ -419,7 +388,7 @@ public final class UssdSession {
         ClientesMbSessionGuard clientesMbSessionGuard;
         Object obj;
         boolean z;
-        ?? r6;
+        Object r6;
         Object obj2;
         String input;
         Long longOrNull;
@@ -435,21 +404,25 @@ public final class UssdSession {
         if (ClientesMbAgent.INSTANCE.hasWork(app) && !ClientesMbAgent.INSTANCE.ownsSession(app, remoteJobId)) {
             return start$rejected(remoteJobId, "Aguarde a verificação de saldo e o retorno do recibo ClientesMB atual");
         }
-        if (new Regex("[*#][0-9*#]+#").matches(StringsKt.trim(requestedCode).toString()) && requestedCode.length() <= 100) {
-            if (requestedSteps.size() <= 40) {
-                List<UssdStep> list = requestedSteps;
-                if (!(list instanceof Collection) || !list.isEmpty()) {
-                    for (UssdStep ussdStep : list) {
-                        if (!StringsKt.isBlank(ussdStep.getInput()) && ussdStep.getInput().length() <= 160) {
-                            String input2 = ussdStep.getInput();
-                            for (int i = 0; i < input2.length(); i++) {
-                                if (!Character.isISOControl(input2.charAt(i))) {
-                                }
-                            }
-                        }
-                    }
+        String codeTrim = StringsKt.trim(requestedCode).toString();
+        if (!(new Regex("[*#][0-9*#]+#").matches(codeTrim) && codeTrim.length() <= 100)) {
+            return start$rejected(remoteJobId, "Código USSD inválido");
+        }
+        if (requestedSteps.size() > 40) {
+            return start$rejected(remoteJobId, "Sequência inválida");
+        }
+        for (UssdStep ussdStep : requestedSteps) {
+            String stepInput = ussdStep.getInput();
+            if (stepInput == null || StringsKt.isBlank(stepInput) || stepInput.length() > 160) {
+                return start$rejected(remoteJobId, "Sequência inválida");
+            }
+            for (int i = 0; i < stepInput.length(); i++) {
+                if (Character.isISOControl(stepInput.charAt(i))) {
+                    return start$rejected(remoteJobId, "Sequência inválida");
                 }
-                if (app.checkSelfPermission("android.permission.CALL_PHONE") == 0 && app.checkSelfPermission("android.permission.READ_PHONE_STATE") == 0) {
+            }
+        }
+        if (app.checkSelfPermission("android.permission.CALL_PHONE") == 0 && app.checkSelfPermission("android.permission.READ_PHONE_STATE") == 0) {
                     UssdAccessibilityService companion = UssdAccessibilityService.INSTANCE.getInstance();
                     if (!Intrinsics.areEqual(requestedTransport, "DIRECT") && companion == null) {
                         return start$rejected(remoteJobId, "Ative o serviço de Acessibilidade Automação de menus");
@@ -496,24 +469,24 @@ public final class UssdSession {
                     receiptTimer = null;
                     if (receiptMode != null) {
                         UssdStep ussdStep2 = (UssdStep) CollectionsKt.getOrNull(requestedSteps, 2);
-                        z = 0;
-                        r6 = 0;
+                        z = false;
+                        r6 = null;
                         clientesMbSessionGuard = new ClientesMbSessionGuard(receiptMode, (ussdStep2 == null || (input = ussdStep2.getInput()) == null || (longOrNull = StringsKt.toLongOrNull(input)) == null) ? 0L : longOrNull.longValue(), SystemClock.elapsedRealtime(), balanceLabel, balanceUnit);
                     } else {
-                        z = 0;
-                        r6 = 0;
+                        z = false;
+                        r6 = null;
                     }
                     receiptGuard = clientesMbSessionGuard;
                     receiptForcedCleanup = z;
                     startedAt = System.currentTimeMillis();
-                    finishedAt = r6;
+                    finishedAt = null;
                     code = StringsKt.trim(requestedCode).toString();
                     simSlot = slot;
                     List<UssdStep> list2 = requestedSteps;
                     ArrayList arrayList = new ArrayList(CollectionsKt.collectionSizeOrDefault(list2, 10));
                     Iterator<T> it2 = list2.iterator();
                     while (it2.hasNext()) {
-                        arrayList.add(new UssdStep(((UssdStep) it2.next()).getInput(), r6, 2, r6));
+                        arrayList.add(new UssdStep(((UssdStep) it2.next()).getInput(), null, 2, null));
                     }
                     steps = arrayList;
                     answerIndex = z;
@@ -708,10 +681,6 @@ public final class UssdSession {
                     return snapshot();
                 }
                 return start$rejected(remoteJobId, "Conceda as permissões de telefone e de chamada");
-            }
-            return start$rejected(remoteJobId, "Sequência inválida");
-        }
-        return start$rejected(remoteJobId, "Código USSD inválido");
     }
 
     public final synchronized void onPopup(UssdPopup current) {

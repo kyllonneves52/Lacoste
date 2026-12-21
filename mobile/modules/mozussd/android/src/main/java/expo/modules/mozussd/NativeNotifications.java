@@ -293,7 +293,7 @@ public final class NativeNotifications {
         boolean z;
         Handler handler;
         Runnable runnable;
-        ?? r5 = "?after=";
+        HttpURLConnection r5 = null;
         boolean z2 = false;
         try {
             try {
@@ -303,17 +303,17 @@ public final class NativeNotifications {
                     try {
                         str = "?after=" + prefs(c).getLong(str2, 0L);
                     } catch (Exception unused) {
-                        r5 = 0;
+                        r5 = null;
                         if (revision == generation) {
                         }
-                        if (r5 != 0) {
+                        if (r5 != null) {
                         }
                         synchronized (this) {
                         }
                     } catch (Throwable th) {
                         th = th;
-                        r5 = 0;
-                        if (r5 != 0) {
+                        r5 = null;
+                        if (r5 != null) {
                         }
                         synchronized (this) {
                         }
@@ -550,7 +550,7 @@ public final class NativeNotifications {
                                 if (revision == generation) {
                                     note(c, "A aguardar ligação ao ClientesMB; os avisos pendentes serão retomados");
                                 }
-                                if (r5 != 0) {
+                                if (r5 != null) {
                                     r5.disconnect();
                                     Unit unit12 = Unit.INSTANCE;
                                 }
@@ -573,14 +573,14 @@ public final class NativeNotifications {
                             r5 = httpURLConnection;
                             if (revision == generation) {
                             }
-                            if (r5 != 0) {
+                            if (r5 != null) {
                             }
                             synchronized (this) {
                             }
                         } catch (Throwable th6) {
                             th = th6;
                             r5 = httpURLConnection;
-                            if (r5 != 0) {
+                            if (r5 != null) {
                                 r5.disconnect();
                                 Unit unit14 = Unit.INSTANCE;
                             }
@@ -609,10 +609,10 @@ public final class NativeNotifications {
                 th = th8;
             }
         } catch (Exception unused5) {
-            r5 = 0;
+            r5 = null;
         } catch (Throwable th9) {
             th = th9;
-            r5 = 0;
+            r5 = null;
         }
     }
 

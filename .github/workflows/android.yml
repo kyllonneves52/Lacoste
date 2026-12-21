@@ -90,6 +90,7 @@ jobs:
         env:
           EXPO_NO_TELEMETRY: 1
           CI: 1
+          NODE_ENV: production
         run: |
           set -euo pipefail
           npx expo prebuild --platform android --no-install
@@ -115,6 +116,8 @@ jobs:
 
       - name: Compile debug APK
         working-directory: ${{ steps.proj.outputs.dir }}/android
+        env:
+          NODE_ENV: production
         run: |
           set -euo pipefail
           chmod +x gradlew

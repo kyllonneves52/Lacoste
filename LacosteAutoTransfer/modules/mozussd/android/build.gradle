@@ -6,31 +6,35 @@ version = '0.9.1-recovered'
 
 android {
   namespace 'expo.modules.mozussd'
-  // Android's Kotlin plugin derives Kotlin compile source roots from the
-  // Android Java source set. Keep BOTH roots here so Kotlin sees Java types
-  // during compileDebugKotlin and javac sees the Java implementation sources.
+  compileSdkVersion rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
+
+  // Keep Java and Kotlin in separate roots so both compilers see each other cleanly.
   sourceSets {
     main {
-      java.srcDirs = ['src/main/java', 'src/main/kotlin']
+      java.srcDirs = ['src/main/java']
+      kotlin.srcDirs = ['src/main/kotlin', 'src/main/java']
     }
   }
-  compileSdkVersion rootProject.ext.has('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 35
-  defaultConfig { minSdkVersion rootProject.ext.has('minSdkVersion') ? rootProject.ext.minSdkVersion : 24 }
-  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-  kotlinOptions { jvmTarget = '17' }
-  buildFeatures { buildConfig true }
-  def fApi = rootProject.findProperty('LACOSTE_FIREBASE_API_KEY') ?: 'AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU'
-  def fApp = rootProject.findProperty('LACOSTE_FIREBASE_APP_ID') ?: '1:417979947808:android:9178109ced005284555545'
-  def fProject = rootProject.findProperty('LACOSTE_FIREBASE_PROJECT_ID') ?: 'lacoste-auto'
-  def fSender = rootProject.findProperty('LACOSTE_FIREBASE_SENDER_ID') ?: '417979947808'
+
   defaultConfig {
+    minSdkVersion rootProject.ext.has('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
+    def fApi = rootProject.findProperty('LACOSTE_FIREBASE_API_KEY') ?: 'AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU'
+    def fApp = rootProject.findProperty('LACOSTE_FIREBASE_APP_ID') ?: '1:417979947808:android:9178109ced005284555545'
+    def fProject = rootProject.findProperty('LACOSTE_FIREBASE_PROJECT_ID') ?: 'lacoste-auto'
+    def fSender = rootProject.findProperty('LACOSTE_FIREBASE_SENDER_ID') ?: '417979947808'
     buildConfigField 'String', 'LACOSTE_FIREBASE_API_KEY', '"' + fApi + '"'
     buildConfigField 'String', 'LACOSTE_FIREBASE_APP_ID', '"' + fApp + '"'
     buildConfigField 'String', 'LACOSTE_FIREBASE_PROJECT_ID', '"' + fProject + '"'
     buildConfigField 'String', 'LACOSTE_FIREBASE_SENDER_ID', '"' + fSender + '"'
   }
-}
 
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions { jvmTarget = '17' }
+  buildFeatures { buildConfig true }
+}
 
 dependencies {
   implementation project(':expo-modules-core')
@@ -38,4 +42,12 @@ dependencies {
   implementation platform('com.google.firebase:firebase-bom:33.7.0')
   implementation 'com.google.firebase:firebase-messaging'
   implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+}
+
+// Help the Kotlin compiler see Java sources in the same module.
+tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+  kotlinOptions {
+    jvmTarget = '17'
+    freeCompilerArgs += ['-Xjvm-default=all']
+  }
 }

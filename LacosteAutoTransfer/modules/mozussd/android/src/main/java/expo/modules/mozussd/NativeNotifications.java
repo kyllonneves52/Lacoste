@@ -191,7 +191,7 @@ public final class NativeNotifications {
         Intrinsics.checkNotNullParameter(c, "c");
         Intrinsics.checkNotNullParameter(input, "input");
         JSONObject jSONObject = new JSONObject();
-        for (String str : CollectionsKt.listOf((Object[]) new String[]{"enabled", "sales", "simChanges", "sound"})) {
+        for (String str : CollectionsKt.listOf(new String[]{"enabled", "sales", "simChanges", "sound"})) {
             jSONObject.put(str, input.optBoolean(str, true));
         }
         prefs(c).edit().putString("preferences", jSONObject.toString()).apply();

@@ -411,7 +411,7 @@ public final class UssdTestActivity extends Activity {
             Intrinsics.throwUninitializedPropertyAccessException("retryButton");
             button6 = null;
         }
-        button6.setVisibility(CollectionsKt.contains(SetsKt.setOf((Object[]) new String[]{"MENU_DETECTED", "PAUSED_MENU"}), snapshot.get("state")) ? 0 : 8);
+        button6.setVisibility(CollectionsKt.contains(new java.util.HashSet<>(java.util.Arrays.asList("MENU_DETECTED", "PAUSED_MENU")), snapshot.get("state")) ? 0 : 8);
         Object obj2 = snapshot.get("state");
         if (Intrinsics.areEqual(obj2, "IDLE") || obj2 == null) {
             str = "Pronto para testar";

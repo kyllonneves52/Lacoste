@@ -30,12 +30,10 @@ public final class SmsDeliveryJob extends JobService {
         if (!SmsSettings.INSTANCE.enabled(smsDeliveryJob) || !SmsSettings.INSTANCE.smsPermission(smsDeliveryJob)) {
             return false;
         }
-        SmsForwarder.INSTANCE.kick(smsDeliveryJob, new Function0() { // from class: expo.modules.mozussd.SmsDeliveryJob$$ExternalSyntheticLambda0
+        SmsForwarder.INSTANCE.kick(smsDeliveryJob, new Runnable() { // from class: expo.modules.mozussd.SmsDeliveryJob$$ExternalSyntheticLambda0
             @Override // kotlin.jvm.functions.Function0
-            public final Object invoke() {
-                Unit onStartJob$lambda$1;
-                onStartJob$lambda$1 = SmsDeliveryJob.onStartJob$lambda$1(service, params);
-                return onStartJob$lambda$1;
+            public void run() {
+                SmsDeliveryJob.onStartJob$lambda$1(service, params);
             }
         });
         return true;

@@ -87,7 +87,7 @@ public final class SmsSettings {
         Intrinsics.checkNotNullParameter(context, "context");
         Intrinsics.checkNotNullParameter(input, "input");
         JSONObject jSONObject = new JSONObject(raw(context).toString());
-        for (String str : CollectionsKt.listOf((Object[]) new String[]{"enabled", "paymentEnabled", "backgroundEnabled", "autostart", "wakeOnSms", "wakeOnWebhook", "allowHttp"})) {
+        for (String str : CollectionsKt.listOf(new String[]{"enabled", "paymentEnabled", "backgroundEnabled", "autostart", "wakeOnSms", "wakeOnWebhook", "allowHttp"})) {
             if (input.has(str)) {
                 jSONObject.put(str, input.optBoolean(str));
             }

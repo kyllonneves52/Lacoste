@@ -44,8 +44,9 @@ public final class ReceiptVoiceSettings {
             optString = null;
         }
         JSONObject put2 = put.put("language", optString != null ? optString : "pt-BR");
-        for (String str : CollectionsKt.listOf((Object[]) new String[]{"rate", "pitch", "volume"})) {
+        for (String str : java.util.Arrays.asList("rate", "pitch", "volume")) {
             double optDouble = input.optDouble(str, 1.0d);
+            double r4 = 1.0d;
             if (Math.abs(optDouble) <= Double.MAX_VALUE) {
                 r4 = RangesKt.coerceIn(optDouble, Intrinsics.areEqual(str, "volume") ? 0.0d : 0.5d, Intrinsics.areEqual(str, "volume") ? 1.0d : 2.0d);
             }

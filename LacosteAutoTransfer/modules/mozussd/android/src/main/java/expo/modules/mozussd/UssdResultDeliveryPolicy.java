@@ -15,6 +15,6 @@ public final class UssdResultDeliveryPolicy {
 
     public final boolean terminal(String state, Boolean resultReady) {
         Intrinsics.checkNotNullParameter(state, "state");
-        return SetsKt.setOf((Object[]) new String[]{"COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"}).contains(state) && !Intrinsics.areEqual((Object) resultReady, (Object) false);
+        return new java.util.HashSet<>(java.util.Arrays.asList("COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED")).contains(state) && !Intrinsics.areEqual((Object) resultReady, (Object) false);
     }
 }

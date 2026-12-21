@@ -25,13 +25,13 @@ public final class PackageFlowPolicy {
         Intrinsics.checkNotNullParameter(text, "text");
         Intrinsics.checkNotNullParameter(label, "label");
         Intrinsics.checkNotNullParameter(unit, "unit");
-        if (CollectionsKt.listOf((Object[]) new String[]{"MB", "MT"}).contains(unit) && !StringsKt.isBlank(label)) {
-            List list = SequencesKt.toList(new Regex("(?im)^\\s*" + Regex.Companion.escape(label) + "\\s*:\\s*([0-9]+(?:[ .,\\u00a0][0-9]+)*)\\s*" + unit + "\\b").findAll(text));
+        if (java.util.Arrays.asList("MB", "MT").contains(unit) && !StringsKt.isBlank(label)) {
+            List list = SequencesKt.toList(new Regex("(?im)^\\s*" + Regex.Companion.escape(label) + "\\s*:\\s*([0-9]+(?:[ .,\\u00a0][0-9]+)*)\\s*" + unit + "\\b").findAll(text, 0));
             if (list.size() != 1) {
                 return null;
             }
             String replace = new Regex("[ \\u00a0]").replace((CharSequence) ((MatchResult) CollectionsKt.single(list)).getGroupValues().get(1), "");
-            Double doubleOrNull = StringsKt.toDoubleOrNull((Intrinsics.areEqual(unit, "MB") && new Regex("[0-9]{1,3}(?:[.,][0-9]{3})+").matches(replace)) ? StringsKt.replace(replace.replace(".", ""), ",", "", false) : StringsKt.replace(replace, \',\', \'.\', false));
+            Double doubleOrNull = StringsKt.toDoubleOrNull((Intrinsics.areEqual(unit, "MB") && new Regex("[0-9]{1,3}(?:[.,][0-9]{3})+").matches(replace)) ? StringsKt.replace(replace.replace(".", ""), ",", "", false) : StringsKt.replace(replace, ',', '.', false));
             if (doubleOrNull != null) {
                 double doubleValue = doubleOrNull.doubleValue();
                 if (Math.abs(doubleValue) <= Double.MAX_VALUE && 0.0d <= doubleValue && doubleValue <= 1.0E8d) {
@@ -60,7 +60,7 @@ public final class PackageFlowPolicy {
             double d = doubleValue - doubleValue2;
             if (Math.abs(d) <= Double.MAX_VALUE && d > 0.0d) {
                 String removePrefix = StringsKt.removePrefix(StringsKt.removePrefix(number, "+"), "258");
-                List list = SequencesKt.toList(SequencesKt.map(new Regex("(?<![0-9])(?:\\+?258)?(8[2-7][0-9]{7})(?![0-9])").findAll(message), new Function1() { // from class: expo.modules.mozussd.PackageFlowPolicy$$ExternalSyntheticLambda0
+                List list = SequencesKt.toList(SequencesKt.map(new Regex("(?<![0-9])(?:\\+?258)?(8[2-7][0-9]{7})(?![0-9])").findAll(message, 0), new Function1() { // from class: expo.modules.mozussd.PackageFlowPolicy$$ExternalSyntheticLambda0
                     @Override // kotlin.jvm.functions.Function1
                     public final Object invoke(Object obj) {
                         String result$lambda$1;
@@ -77,7 +77,7 @@ public final class PackageFlowPolicy {
                     }
                 }
                 if (mb > 0) {
-                    Iterator it2 = (new Regex("\\b([0-9]+)\\s*mb\\b")).findAll(new Regex("\\b(?:minimo|maximo)(?:\\s+de)?\\s*[:=]?\\s*\\d+\\s*mb\\b").replace(UssdFlowPolicyKt.normalized(message), "")).iterator();
+                    Iterator it2 = (new Regex("\\b([0-9]+)\\s*mb\\b")).findAll(new Regex("\\b(?:minimo|maximo)(?:\\s+de)?\\s*[:=]?\\s*\\d+\\s*mb\\b").replace(UssdFlowPolicyKt.normalized(message), ""), 0).iterator();
                     while (it2.hasNext()) {
                         Long longOrNull = StringsKt.toLongOrNull((String) ((MatchResult) it2.next()).getGroupValues().get(1));
                         if (longOrNull == null || longOrNull.longValue() != mb) {

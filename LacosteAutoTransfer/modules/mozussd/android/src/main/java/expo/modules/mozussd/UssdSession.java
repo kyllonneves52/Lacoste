@@ -145,7 +145,7 @@ public final class UssdSession {
     }
 
     public final synchronized boolean active() {
-        return !SetsKt.setOf((Object[]) new State[]{State.IDLE, State.COMPLETED, State.SUCCESS, State.FAILED, State.UNKNOWN, State.CANCELLED}).contains(state);
+        return !new java.util.HashSet<>(java.util.Arrays.asList(State.IDLE, State.COMPLETED, State.SUCCESS, State.FAILED, State.UNKNOWN, State.CANCELLED)).contains(state);
     }
 
     public final synchronized boolean shouldInspect() {
@@ -194,7 +194,7 @@ public final class UssdSession {
             Map<String, Object> mutableMap = new java.util.LinkedHashMap<>();
             mutableMap.putAll(UssdStorage.INSTANCE.toMap(new JSONObject(string)));
             int i = 2;
-            boolean contains = CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"}), mutableMap.get("state"));
+            boolean contains = CollectionsKt.contains(java.util.Arrays.asList("COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"), mutableMap.get("state"));
             if (!contains) {
                 mutableMap.put("state", "UNKNOWN");
                 mutableMap.put("error", "O processo Android reiniciou durante o fluxo; o USSD não foi repetido");
@@ -204,7 +204,7 @@ public final class UssdSession {
             }
             Object obj = mutableMap.get("modo_recibo");
             String str2 = obj instanceof String ? (String) obj : null;
-            if (!contains && CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"TRANSFER", "BALANCE", "CUSTOM", "PACKAGE_BALANCE"}), str2)) {
+            if (!contains && CollectionsKt.contains(java.util.Arrays.asList("TRANSFER", "BALANCE", "CUSTOM", "PACKAGE_BALANCE"), str2)) {
                 Object obj2 = mutableMap.get("sessionId");
                 String str3 = obj2 instanceof String ? (String) obj2 : null;
                 if (str3 == null) {
@@ -328,7 +328,7 @@ public final class UssdSession {
                 clientesMbSessionGuard.setStoppedStage(str11);
                 receiptGuard = clientesMbSessionGuard;
                 receiptForcedCleanup = false;
-                awaitCarrierFinal = CollectionsKt.listOf((Object[]) new String[]{"TRANSFER", "CUSTOM"}).contains(str9);
+                awaitCarrierFinal = java.util.Arrays.asList("TRANSFER", "CUSTOM").contains(str9);
                 state = State.WAITING_RESULT;
                 completion.reset();
                 gate.reset();
@@ -930,7 +930,7 @@ public final class UssdSession {
                         persist$default(ussdSession, false, 1, null);
                         ussdSession.armReminder();
                     }
-                } else if (SetsKt.setOf((Object[]) new String[]{"VALUE_NOT_CONFIRMED", "FIELD_NOT_READY", "BUTTON_NOT_READY", "STALE_NODES"}).contains(str3) && i2 < 4) {
+                } else if (new java.util.HashSet<>(java.util.Arrays.asList("VALUE_NOT_CONFIRMED", "FIELD_NOT_READY", "BUTTON_NOT_READY", "STALE_NODES")).contains(str3) && i2 < 4) {
                     ussdSession.verify(ussdPopup, str2, str, i, 1 + i2);
                 } else if (Intrinsics.areEqual(str3, "CLICK_UNCERTAIN")) {
                     ((Map) CollectionsKt.last((List) sends)).put("status", "UNKNOWN");
@@ -1004,8 +1004,8 @@ public final class UssdSession {
         }
         Map map2 = (Map) CollectionsKt.lastOrNull((List) sends);
         String normalized2 = (map2 == null || (obj = map2.get("content")) == null || (obj2 = obj.toString()) == null) ? null : UssdFlowPolicyKt.normalized(obj2);
-        boolean z = CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"TRANSFER", "CUSTOM"}), clientesMbSessionGuard != null ? clientesMbSessionGuard.getMode() : null) && ClientesMbTransferPolicy.INSTANCE.isTransferResponse(current, normalized2 != null ? normalized2 : "");
-        boolean readOnly = CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"TRANSFER", "CUSTOM"}), clientesMbSessionGuard != null ? clientesMbSessionGuard.getMode() : null) ? z : current.getReadOnly();
+        boolean z = CollectionsKt.contains(java.util.Arrays.asList("TRANSFER", "CUSTOM"), clientesMbSessionGuard != null ? clientesMbSessionGuard.getMode() : null) && ClientesMbTransferPolicy.INSTANCE.isTransferResponse(current, normalized2 != null ? normalized2 : "");
+        boolean readOnly = CollectionsKt.contains(java.util.Arrays.asList("TRANSFER", "CUSTOM"), clientesMbSessionGuard != null ? clientesMbSessionGuard.getMode() : null) ? z : current.getReadOnly();
         if (!receiptForcedCleanup && awaitCarrierFinal && !carrierFinalSeen && ClientesMbTransferPolicy.INSTANCE.waitForFinal(readOnly, classifyCarrier(current.getContent(), readOnly))) {
             completion.present();
             diagnostic("Todas as respostas enviadas; a aguardar o popup final da operadora, sem encerrar o processamento");
@@ -1032,7 +1032,7 @@ public final class UssdSession {
                 int i2 = WhenMappings.$EnumSwitchMapping$0[((!readOnly || receiptForcedCleanup) ? CarrierOutcome.UNCONFIRMED : classifyCarrier(current.getContent(), true)).ordinal()];
                 if (i2 != 1) {
                     if (i2 != 2) {
-                        if (CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"TRANSFER", "CUSTOM"}), clientesMbSessionGuard != null ? clientesMbSessionGuard.getMode() : null) && !receiptForcedCleanup && operatorConfirmation == null) {
+                        if (CollectionsKt.contains(java.util.Arrays.asList("TRANSFER", "CUSTOM"), clientesMbSessionGuard != null ? clientesMbSessionGuard.getMode() : null) && !receiptForcedCleanup && operatorConfirmation == null) {
                             pendingOutcome = State.UNKNOWN;
                         }
                         log("Modal final registado sem confirmação de sucesso da operadora");
@@ -1074,7 +1074,7 @@ public final class UssdSession {
                 List<Map<String, Object>> list = closeActions;
                 Intrinsics.checkNotNull(mapOf);
                 list.add(new java.util.LinkedHashMap<String, Object>(mapOf));
-                if (!SetsKt.setOf((Object[]) new String[]{"CLOSE_CLICKED", "CLICK_UNCERTAIN"}).contains(str)) {
+                if (!new java.util.HashSet<>(java.util.Arrays.asList("CLOSE_CLICKED", "CLICK_UNCERTAIN")).contains(str)) {
                     ussdCompletionTracker.notClicked(current);
                 }
                 log(Intrinsics.areEqual(str, "CLOSE_CLICKED") ? "«" + current.getCloseLabel() + "» clicado; aguarda comprovar que o modal desapareceu antes de enviar o resultado" : "Fecho do modal: " + str + "; sem confirmação de fecho e sem resultado final antecipado");
@@ -1187,7 +1187,7 @@ public final class UssdSession {
             }
             return snapshot();
         }
-        if (!SetsKt.setOf((Object[]) new State[]{State.MENU_DETECTED, State.PAUSED_MENU}).contains(state)) {
+        if (!new java.util.HashSet<>(java.util.Arrays.asList(State.MENU_DETECTED, State.PAUSED_MENU)).contains(state)) {
             return snapshot();
         }
         pauseKey = "";
@@ -1473,7 +1473,7 @@ public final class UssdSession {
         pairArr[22] = TuplesKt.to("popupClosed", Boolean.valueOf(ussdCompletionTracker.getClosed()));
         pairArr[23] = TuplesKt.to("popupClosedAt", popupClosedAt);
         pairArr[24] = TuplesKt.to("awaitingCarrierFinal", Boolean.valueOf(awaitCarrierFinal && ussdCompletionTracker.getCompleted() && !carrierFinalSeen && active()));
-        pairArr[25] = TuplesKt.to("resultReady", Boolean.valueOf(UssdResultDeliveryPolicy.INSTANCE.terminal(state.name(), Boolean.valueOf((receiptGuard == null && SetsKt.setOf((Object[]) new State[]{State.COMPLETED, State.SUCCESS}).contains(state) && ussdCompletionTracker.getCompleted()) ? ussdCompletionTracker.getClosed() : true))));
+        pairArr[25] = TuplesKt.to("resultReady", Boolean.valueOf(UssdResultDeliveryPolicy.INSTANCE.terminal(state.name(), Boolean.valueOf((receiptGuard == null && new java.util.HashSet<>(java.util.Arrays.asList(State.COMPLETED, State.SUCCESS)).contains(state) && ussdCompletionTracker.getCompleted()) ? ussdCompletionTracker.getClosed() : true))));
         ClientesMbSessionGuard clientesMbSessionGuard = receiptGuard;
         pairArr[26] = TuplesKt.to("balanceLabel", clientesMbSessionGuard != null ? clientesMbSessionGuard.getBalanceLabel() : null);
         ClientesMbSessionGuard clientesMbSessionGuard2 = receiptGuard;

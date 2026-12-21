@@ -13,6 +13,7 @@ import kotlin.text.StringsKt;
 
 public final class SmsDeliveryPolicy {
     public static final SmsDeliveryPolicy INSTANCE = new SmsDeliveryPolicy();
+    public static final String DEFAULT_URL = "https://automacao.mozchats.com/api/recibo";
 
     private SmsDeliveryPolicy() {
     }
@@ -68,7 +69,7 @@ public final class SmsDeliveryPolicy {
                 && ((Intrinsics.areEqual(from.getProtocol(), to.getProtocol()) && from.getPort() == to.getPort())
                     || (Intrinsics.areEqual(from.getProtocol(), "http")
                         && Intrinsics.areEqual(to.getProtocol(), "https")
-                        && CollectionsKt.listOf((Object[]) new Integer[]{-1, 443}).contains(Integer.valueOf(to.getPort()))));
+                        && java.util.Arrays.asList(-1, 443).contains(Integer.valueOf(to.getPort()))));
     }
 
     public final long retryDelay(int attempt) {
@@ -81,5 +82,14 @@ public final class SmsDeliveryPolicy {
             out.append(String.format(Locale.ROOT, "%02x", value & 0xff));
         }
         return out.toString();
+    }
+
+    public final String destination(String url, boolean allowHttp) {
+        Intrinsics.checkNotNullParameter(url, "url");
+        try {
+            return normalizeUrl(url);
+        } catch (Exception e) {
+            return DEFAULT_URL;
+        }
     }
 }

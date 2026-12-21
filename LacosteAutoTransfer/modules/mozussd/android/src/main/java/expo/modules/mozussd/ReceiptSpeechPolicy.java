@@ -13,7 +13,7 @@ import kotlin.text.StringsKt;
 /* loaded from: /home/workdir/artifacts/VendaAuto_Recovered/FINAL_RECOVERY/dex/classes3.dex */
 public final class ReceiptSpeechPolicy {
     public static final ReceiptSpeechPolicy INSTANCE = new ReceiptSpeechPolicy();
-    private static final List<String> languageTags = CollectionsKt.listOf((Object[]) new String[]{"pt-BR", "pt-PT"});
+    private static final List<String> languageTags = java.util.Arrays.asList("pt-BR", "pt-PT");
 
     private ReceiptSpeechPolicy() {
     }

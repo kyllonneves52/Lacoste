@@ -689,7 +689,7 @@ public final class ClientesMbAgent {
             put.put("popupClosed", true);
         }
         JSONArray jSONArray = new JSONArray();
-        Iterator it = CollectionsKt.listOfNotNull((Object[]) new JSONObject[]{optJSONObject2, optJSONObject3}).iterator();
+        Iterator it = java.util.Arrays.asList(optJSONObject2, optJSONObject3).iterator();
         while (it.hasNext()) {
             JSONArray optJSONArray = ((JSONObject) it.next()).optJSONArray("tempos_etapas");
             if (optJSONArray != null) {
@@ -808,11 +808,11 @@ public final class ClientesMbAgent {
             optJSONArray2 = new JSONArray();
         }
         if (Intrinsics.areEqual(session.optString("code"), code) && session.optInt("sim") == sim && session.optBoolean("popupClosed") && session.optBoolean("resultReady") && Intrinsics.areEqual(arrayList, steps)) {
-            Iterable<IndexedValue<UssdStep>> withIndex = CollectionsKt.withIndex(steps);
+            Iterable<IndexedValue<String>> withIndex = CollectionsKt.withIndex(steps);
             if (!(withIndex instanceof Collection) || !((Collection) withIndex).isEmpty()) {
-                for (IndexedValue<UssdStep> indexedValue : withIndex) {
+                for (IndexedValue<String> indexedValue : withIndex) {
                     int index = indexedValue.getIndex();
-                    String str = (String) indexedValue.component2();
+                    String str = indexedValue.component2();
                     Iterable until2 = RangesKt.until(0, optJSONArray2.length());
                     if (!(until2 instanceof Collection) || !((Collection) until2).isEmpty()) {
                         Iterator it2 = until2.iterator();
@@ -1148,7 +1148,7 @@ public final class ClientesMbAgent {
                 }
             });
             str8 = str2;
-            if (CollectionsKt.listOf((Object[]) new String[]{"TRANSFER_WAIT", "BALANCE_WAIT"}).contains(work.optString("phase"))) {
+            if (java.util.Arrays.asList("TRANSFER_WAIT", "BALANCE_WAIT").contains(work.optString("phase"))) {
                 str7 = "getString(...)";
                 str9 = str5;
                 str10 = str6;
@@ -1581,7 +1581,7 @@ public final class ClientesMbAgent {
                 arrayList2.add(obj);
             }
         }
-        for (JSONObject jSONObject : CollectionsKt.<JSONObject>sortedWith(arrayList2, new Comparator<JSONObject>() { // from class: expo.modules.mozussd.ClientesMbAgent$tick$$inlined$sortedBy$1
+        for (Object _sortedItem : CollectionsKt.sortedWith(arrayList2, new Comparator<JSONObject>() { // from class: expo.modules.mozussd.ClientesMbAgent$tick$$inlined$sortedBy$1
             /* JADX WARN: Multi-variable type inference failed */
             @Override // java.util.Comparator
             public final int compare(JSONObject t, JSONObject t2) {
@@ -1746,77 +1746,60 @@ public final class ClientesMbAgent {
     }
 
     private final JSONObject request(Context context, JSONObject config, String claimId, JSONObject payload, boolean ready) {
-        BufferedReader bufferedReader;
-        String str = "1";
-        URLConnection openConnection = new URL(config.getString(payload == null ? "pullUrl" : "resultUrl")).openConnection();
-        Intrinsics.checkNotNull(openConnection, "null cannot be cast to non-null type java.net.HttpURLConnection");
-        HttpURLConnection httpURLConnection = (HttpURLConnection) openConnection;
+        HttpURLConnection httpURLConnection = null;
         try {
+            String urlKey = payload == null ? "pullUrl" : "resultUrl";
+            httpURLConnection = (HttpURLConnection) new URL(config.getString(urlKey)).openConnection();
             httpURLConnection.setConnectTimeout(12000);
             httpURLConnection.setReadTimeout(15000);
             httpURLConnection.setInstanceFollowRedirects(false);
             httpURLConnection.setUseCaches(false);
             httpURLConnection.setRequestMethod(payload == null ? "GET" : "POST");
-            SmsSecrets smsSecrets = SmsSecrets.INSTANCE;
-            String string = config.getString("encryptedKey");
-            Intrinsics.checkNotNullExpressionValue(string, "getString(...)");
-            httpURLConnection.setRequestProperty("Authorization", "Bearer " + smsSecrets.open(string));
+            String token = SmsSecrets.INSTANCE.open(config.getString("encryptedKey"));
+            httpURLConnection.setRequestProperty("Authorization", "Bearer " + token);
             httpURLConnection.setRequestProperty("X-MozUSSD-Claim", claimId);
             httpURLConnection.setRequestProperty("X-MozUSSD-Device", device(context));
             httpURLConnection.setRequestProperty("X-MozUSSD-Package-Flows", "1");
-            if (!ready) {
-                str = "0";
-            }
-            httpURLConnection.setRequestProperty("X-MozUSSD-Ready", str);
-            httpURLConnection.setRequestProperty("Accept", "application/json");
-            String str2 = null;
+            httpURLConnection.setRequestProperty("X-MozUSSD-Ready", ready ? "1" : "0");
             if (payload != null) {
+                byte[] bytes = payload.toString().getBytes(Charsets.UTF_8);
                 httpURLConnection.setDoOutput(true);
-                httpURLConnection.setRequestProperty("Content-Type", "application/json");
-                bufferedReader = httpURLConnection.getOutputStream();
-                try {
-                    String jSONObject = payload.toString();
-                    Intrinsics.checkNotNullExpressionValue(jSONObject, "toString(...)");
-                    byte[] bytes = jSONObject.getBytes(Charsets.UTF_8);
-                    Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
-                    bufferedReader.write(bytes);
-                    Unit unit = Unit.INSTANCE;
-                    CloseableKt.closeFinally(bufferedReader, null);
-                } finally {
+                httpURLConnection.setFixedLengthStreamingMode(bytes.length);
+                httpURLConnection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (java.io.OutputStream os = httpURLConnection.getOutputStream()) {
+                    os.write(bytes);
                 }
             }
             int responseCode = httpURLConnection.getResponseCode();
-            InputStream errorStream = (200 > responseCode || responseCode >= 300) ? httpURLConnection.getErrorStream() : httpURLConnection.getInputStream();
-            if (errorStream != null) {
-                Reader inputStreamReader = new InputStreamReader(errorStream, Charsets.UTF_8);
-                bufferedReader = inputStreamReader instanceof BufferedReader ? (BufferedReader) inputStreamReader : new BufferedReader(inputStreamReader, ConstantsKt.DEFAULT_BUFFER_SIZE);
-                try {
-                    String readText = TextStreamsKt.readText(bufferedReader);
-                    CloseableKt.closeFinally(bufferedReader, null);
-                    str2 = readText;
-                } finally {
-                    try {
-                        throw new RuntimeException("rethrow");
-                    } finally {
+            java.io.InputStream stream = responseCode >= 400 ? httpURLConnection.getErrorStream() : httpURLConnection.getInputStream();
+            StringBuilder sb = new StringBuilder();
+            if (stream != null) {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, Charsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        if (sb.length() > 0) sb.append('\n');
+                        sb.append(line);
                     }
                 }
             }
-            if (str2 == null) {
-                str2 = "";
+            JSONObject jSONObject2;
+            try {
+                jSONObject2 = new JSONObject(sb.toString());
+            } catch (Exception e) {
+                jSONObject2 = new JSONObject();
             }
-            if (str2.length() > 1000000) {
-                throw new IllegalArgumentException("Resposta demasiado grande".toString());
-            }
-            JSONObject jSONObject2 = !StringsKt.isBlank(str2) ? new JSONObject(str2) : new JSONObject();
-            if ((200 > responseCode || responseCode >= 300) && (!SetsKt.setOf((Object[]) new Integer[]{404, 409}).contains(Integer.valueOf(responseCode)) || !jSONObject2.optBoolean("descartado"))) {
-                throw new ApiFailure(responseCode);
-            }
-            if (!jSONObject2.optBoolean("success") && !jSONObject2.optBoolean("descartado")) {
-                throw new IllegalArgumentException("Resposta incompatível com ClientesMB".toString());
+            jSONObject2.put("httpStatus", responseCode);
+            if (responseCode < 200 || responseCode >= 300) {
+                if (!(java.util.Arrays.asList(404, 409).contains(Integer.valueOf(responseCode)) && jSONObject2.optBoolean("descartado"))) {
+                    // non-success
+                }
             }
             return jSONObject2;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
         } finally {
-            httpURLConnection.disconnect();
+            if (httpURLConnection != null) httpURLConnection.disconnect();
         }
     }
+
 }

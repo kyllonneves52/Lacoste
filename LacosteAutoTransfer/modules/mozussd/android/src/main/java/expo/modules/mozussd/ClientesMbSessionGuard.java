@@ -197,7 +197,7 @@ public final class ClientesMbSessionGuard {
         if (Intrinsics.areEqual(this.stage, "AGUARDAR_RESPOSTA_OPERADORA") && now - this.stageStarted >= ClientesMbTransferPolicy.CARRIER_TIMEOUT_MS) {
             return "TIMEOUT_ETAPA";
         }
-        if (CollectionsKt.listOf((Object[]) new String[]{"FECHAR_SESSAO", "AGUARDAR_RESPOSTA_OPERADORA"}).contains(this.stage) || now - this.stageStarted < ClientesMbTransferPolicy.STEP_TIMEOUT_MS) {
+        if (java.util.Arrays.asList("FECHAR_SESSAO", "AGUARDAR_RESPOSTA_OPERADORA").contains(this.stage) || now - this.stageStarted < ClientesMbTransferPolicy.STEP_TIMEOUT_MS) {
             return null;
         }
         return "TIMEOUT_ETAPA";

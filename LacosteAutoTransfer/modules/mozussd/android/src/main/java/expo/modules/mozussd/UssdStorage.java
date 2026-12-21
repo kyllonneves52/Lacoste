@@ -14,35 +14,45 @@ public final class UssdStorage {
     public static final UssdStorage INSTANCE = new UssdStorage();
     private UssdStorage() {}
 
-    public final SharedPreferences prefs(Context c) {
-        return c.getApplicationContext().getSharedPreferences("ussd_storage", Context.MODE_PRIVATE);
+    public final SharedPreferences prefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences("ussd_storage", Context.MODE_PRIVATE);
     }
 
-    public final void save(Context c, Map<String, ?> data, boolean durable) {
-        try {
-            prefs(c).edit().putString("session", new JSONObject(data).toString()).apply();
-        } catch (Exception ignored) {}
-    }
-
-    public final Map<String, Object> toMap(JSONObject o) {
+    public final Map<String, Object> toMap(JSONObject json) {
         Map<String, Object> m = new HashMap<>();
-        if (o == null) return m;
+        if (json == null) return m;
         try {
-            Iterator<String> it = o.keys();
+            Iterator<String> it = json.keys();
             while (it.hasNext()) {
                 String k = it.next();
-                m.put(k, o.opt(k));
+                m.put(k, json.opt(k));
             }
         } catch (Exception ignored) {}
         return m;
     }
 
-    public final List<Map<String, Object>> history(Context c) {
+    public final synchronized void save(Context context, Map<String, ? extends Object> result, boolean terminal) {
+        try {
+            SharedPreferences prefs = prefs(context);
+            SharedPreferences.Editor ed = prefs.edit().putString("session", new JSONObject(result).toString());
+            if (terminal) {
+                JSONArray hist;
+                try { hist = new JSONArray(prefs.getString("history", "[]")); }
+                catch (Exception e) { hist = new JSONArray(); }
+                hist.put(new JSONObject(result));
+                while (hist.length() > 50) hist.remove(0);
+                ed.putString("history", hist.toString());
+            }
+            ed.apply();
+        } catch (Exception ignored) {}
+    }
+
+    public final List<Map<String, Object>> history(Context context) {
         List<Map<String, Object>> out = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(prefs(c).getString("history", "[]"));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
+            JSONArray arr = new JSONArray(prefs(context).getString("history", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
                 if (o != null) out.add(toMap(o));
             }
         } catch (Exception ignored) {}

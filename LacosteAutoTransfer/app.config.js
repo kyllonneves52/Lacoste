@@ -1,7 +1,7 @@
 export default {
   expo: {
     name: 'LACOSTE AUTO', slug: 'lacoste-auto', version: '0.9.2',
-    orientation: 'portrait', userInterfaceStyle: 'dark', scheme: 'lacosteauto',
+    orientation: 'portrait', userInterfaceStyle: 'dark', scheme: 'lacosteauto', jsEngine: 'hermes',
     sdkVersion: '54.0.0',
     android: {
       package: 'com.lacoste.auto', versionCode: 21,

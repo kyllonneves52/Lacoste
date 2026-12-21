@@ -17,3 +17,10 @@ A app está ligada à API para registo, heartbeat, perfil, fila e histórico. A 
 - **SMS nativo LACOSTE AUTO** configura `configureSms` e encaminha SMS recebidos para `/api/recibo`.
 - **Automação USSD** configura `configureRemote`; o agente nativo usa `/devices/:deviceId/pull` e `/devices/:deviceId/result`.
 - A execução remota exige que o administrador configure o código USSD e os passos reais por grupo. Sem configuração, a API não entrega a tarefa ao SIM.
+
+
+## APK de instalação
+Usa o workflow `Build LACOSTE AUTO - Release APK` e instala apenas o artifact
+Release. Não uses `assembleDebug` para gerar a APK que será instalada
+normalmente: a variante Debug pode depender do Metro (porta 8081).
+A build configurada é ARM64 e otimizada para reduzir o tamanho.

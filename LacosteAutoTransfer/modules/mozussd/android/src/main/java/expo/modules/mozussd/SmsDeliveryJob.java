@@ -10,13 +10,11 @@ import android.content.Context;
 public final class SmsDeliveryJob extends JobService {
     public static final Companion INSTANCE = new Companion();
 
-    @Override public boolean onStartJob(JobParameters params) {
+    @Override public boolean onStartJob(final JobParameters params) {
         try {
             Context c = getApplicationContext();
             if (SmsSettings.INSTANCE.enabled(c) && SmsSettings.INSTANCE.smsPermission(c)) {
-                SmsForwarder.INSTANCE.kick(c, new Runnable() {
-                    @Override public void run() { jobFinished(params, false); }
-                });
+                SmsForwarder.INSTANCE.kick(c, () -> jobFinished(params, false));
                 return true;
             }
         } catch (Exception ignored) {}

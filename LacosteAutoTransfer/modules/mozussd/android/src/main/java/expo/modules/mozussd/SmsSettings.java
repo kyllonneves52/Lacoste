@@ -3,8 +3,7 @@ package expo.modules.mozussd;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
-import java.util.HashMap;
-import java.util.Map;
+import android.os.PowerManager;
 import org.json.JSONObject;
 
 public final class SmsSettings {
@@ -26,12 +25,16 @@ public final class SmsSettings {
 
     public final boolean enabled(Context c) { return raw(c).optBoolean("enabled", false); }
     public final boolean background(Context c) { return raw(c).optBoolean("backgroundEnabled", false); }
+
     public final boolean smsPermission(Context c) {
-        return c.checkSelfPermission("android.permission.RECEIVE_SMS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        return c.checkSelfPermission("android.permission.RECEIVE_SMS")
+            == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
+
     public final void note(Context c, String message) {
         prefs(c).edit().putString("statusMessage", message == null ? "" : message).apply();
     }
+
     public final void pause(Context c) {
         try {
             JSONObject j = raw(c);
@@ -40,16 +43,32 @@ public final class SmsSettings {
             j.put("backgroundEnabled", false);
             prefs(c).edit().putString("config", j.toString()).apply();
         } catch (Exception ignored) {}
+        try { SmsForwarder.INSTANCE.kick(c, null); } catch (Exception ignored) {}
     }
+
     public final JSONObject view(Context c) {
         JSONObject raw = raw(c);
         try {
-            raw.put("smsPermission", smsPermission(c));
+            String url = raw.optString("url");
+            if (url == null || url.trim().isEmpty()) url = SmsDeliveryPolicy.DEFAULT_URL;
+            raw.put("url", url);
             raw.put("hasApiKey", !raw.optString("encryptedKey").isEmpty());
             raw.remove("encryptedKey");
+            raw.put("smsPermission", smsPermission(c));
+            boolean notif = true;
+            if (Build.VERSION.SDK_INT >= 33) {
+                notif = c.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            }
+            raw.put("notificationPermission", notif);
+            Object pm = c.getSystemService(Context.POWER_SERVICE);
+            if (pm instanceof PowerManager) {
+                raw.put("batteryUnrestricted", ((PowerManager) pm).isIgnoringBatteryOptimizations(c.getPackageName()));
+            }
         } catch (Exception ignored) {}
         return raw;
     }
+
     public final Object configure(Context c, JSONObject input) {
         try {
             JSONObject cur = raw(c);
@@ -60,7 +79,18 @@ public final class SmsSettings {
                     cur.put(k, input.get(k));
                 }
             }
+            if (cur.has("url")) {
+                cur.put("url", SmsDeliveryPolicy.INSTANCE.destination(cur.optString("url"), cur.optBoolean("allowHttp")));
+            }
+            if (input != null && input.has("apiKey")) {
+                String key = input.optString("apiKey", "").trim();
+                if (!key.isEmpty()) cur.put("encryptedKey", SmsSecrets.INSTANCE.seal(key));
+            }
             prefs(c).edit().putString("config", cur.toString()).apply();
+            if (enabled(c)) {
+                try { SmsForwarder.INSTANCE.kick(c, null); } catch (Exception ignored) {}
+                try { SmsDeliveryJob.INSTANCE.schedule(c); } catch (Exception ignored) {}
+            }
             return view(c);
         } catch (Exception e) {
             return view(c);

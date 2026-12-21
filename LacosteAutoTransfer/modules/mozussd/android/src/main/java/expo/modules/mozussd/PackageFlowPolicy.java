@@ -26,12 +26,12 @@ public final class PackageFlowPolicy {
         Intrinsics.checkNotNullParameter(label, "label");
         Intrinsics.checkNotNullParameter(unit, "unit");
         if (CollectionsKt.listOf((Object[]) new String[]{"MB", "MT"}).contains(unit) && !StringsKt.isBlank(label)) {
-            List list = SequencesKt.toList(Regex.findAll$default(new Regex("(?im)^\\s*" + Regex.Companion.escape(label) + "\\s*:\\s*([0-9]+(?:[ .,\\u00a0][0-9]+)*)\\s*" + unit + "\\b"), text, 0, 2, (Object) null));
+            List list = SequencesKt.toList(new Regex("(?im)^\\s*" + Regex.Companion.escape(label) + "\\s*:\\s*([0-9]+(?:[ .,\\u00a0][0-9]+)*)\\s*" + unit + "\\b").findAll(text));
             if (list.size() != 1) {
                 return null;
             }
             String replace = new Regex("[ \\u00a0]").replace((CharSequence) ((MatchResult) CollectionsKt.single(list)).getGroupValues().get(1), "");
-            Double doubleOrNull = StringsKt.toDoubleOrNull((Intrinsics.areEqual(unit, "MB") && new Regex("[0-9]{1,3}(?:[.,][0-9]{3})+").matches(replace)) ? StringsKt.replace$default(replace.replace(".", ""), ",", "", false, 4, (Object) null) : StringsKt.replace$default(replace, ',', '.', false, 4, (Object) null));
+            Double doubleOrNull = StringsKt.toDoubleOrNull((Intrinsics.areEqual(unit, "MB") && new Regex("[0-9]{1,3}(?:[.,][0-9]{3})+").matches(replace)) ? StringsKt.replace(replace.replace(".", ""), ",", "", false) : StringsKt.replace(replace, \',\', \'.\', false));
             if (doubleOrNull != null) {
                 double doubleValue = doubleOrNull.doubleValue();
                 if (Math.abs(doubleValue) <= Double.MAX_VALUE && 0.0d <= doubleValue && doubleValue <= 1.0E8d) {
@@ -60,7 +60,7 @@ public final class PackageFlowPolicy {
             double d = doubleValue - doubleValue2;
             if (Math.abs(d) <= Double.MAX_VALUE && d > 0.0d) {
                 String removePrefix = StringsKt.removePrefix(StringsKt.removePrefix(number, "+"), "258");
-                List list = SequencesKt.toList(SequencesKt.map(Regex.findAll$default(new Regex("(?<![0-9])(?:\\+?258)?(8[2-7][0-9]{7})(?![0-9])"), message, 0, 2, (Object) null), new Function1() { // from class: expo.modules.mozussd.PackageFlowPolicy$$ExternalSyntheticLambda0
+                List list = SequencesKt.toList(SequencesKt.map(new Regex("(?<![0-9])(?:\\+?258)?(8[2-7][0-9]{7})(?![0-9])").findAll(message), new Function1() { // from class: expo.modules.mozussd.PackageFlowPolicy$$ExternalSyntheticLambda0
                     @Override // kotlin.jvm.functions.Function1
                     public final Object invoke(Object obj) {
                         String result$lambda$1;
@@ -77,7 +77,7 @@ public final class PackageFlowPolicy {
                     }
                 }
                 if (mb > 0) {
-                    Iterator it2 = Regex.findAll$default(new Regex("\\b([0-9]+)\\s*mb\\b"), new Regex("\\b(?:minimo|maximo)(?:\\s+de)?\\s*[:=]?\\s*\\d+\\s*mb\\b").replace(UssdFlowPolicyKt.normalized(message), ""), 0, 2, (Object) null).iterator();
+                    Iterator it2 = (new Regex("\\b([0-9]+)\\s*mb\\b")).findAll(new Regex("\\b(?:minimo|maximo)(?:\\s+de)?\\s*[:=]?\\s*\\d+\\s*mb\\b").replace(UssdFlowPolicyKt.normalized(message), "")).iterator();
                     while (it2.hasNext()) {
                         Long longOrNull = StringsKt.toLongOrNull((String) ((MatchResult) it2.next()).getGroupValues().get(1));
                         if (longOrNull == null || longOrNull.longValue() != mb) {
@@ -89,7 +89,7 @@ public final class PackageFlowPolicy {
                     return Math.abs(d - expected.doubleValue()) < 1.0E-6d;
                 }
                 String normalized = UssdFlowPolicyKt.normalized(message);
-                if (!new Regex("nao|insuficiente|invalido|falhou|recusad|rejeitad|cancelad|aguarde|pendente|processa|sera|recebera").containsMatchIn(normalized) && ((confirmed && new Regex("\\bsucesso\\b|successfully").containsMatchIn(normalized)) || (!StringsKt.isBlank(successText) && StringsKt.contains$default(normalized, UssdFlowPolicyKt.normalized(successText), false, 2, (Object) null)))) {
+                if (!new Regex("nao|insuficiente|invalido|falhou|recusad|rejeitad|cancelad|aguarde|pendente|processa|sera|recebera").containsMatchIn(normalized) && ((confirmed && new Regex("\\bsucesso\\b|successfully").containsMatchIn(normalized)) || (!StringsKt.isBlank(successText) && StringsKt.contains(normalized, UssdFlowPolicyKt.normalized(successText), false)))) {
                     return true;
                 }
             }

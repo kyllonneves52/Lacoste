@@ -12,7 +12,6 @@ import android.telecom.TelecomManager;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
-import expo.modules.interfaces.permissions.PermissionsResponse;
 import expo.modules.mozussd.UssdSession;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -854,14 +853,14 @@ public final class UssdSession {
                 pairArr2[c4] = TuplesKt.to("windowId", Integer.valueOf(current.getWindowId()));
                 pairArr2[c3] = TuplesKt.to("at", Long.valueOf(System.currentTimeMillis()));
                 pairArr2[8] = TuplesKt.to("elapsedMs", Long.valueOf(SystemClock.elapsedRealtime()));
-                pairArr2[9] = TuplesKt.to(PermissionsResponse.STATUS_KEY, "FILLING");
+                pairArr2[9] = TuplesKt.to("status", "FILLING");
                 list2.add(MapsKt.mutableMapOf(pairArr2));
                 log("Etapa " + (answerIndex + 1) + "/" + steps.size() + ": escrever «" + ussdStep.getInput() + "» apenas no campo do modal " + current.getWindowId());
                 UssdAccessibilityService companion = UssdAccessibilityService.INSTANCE.getInstance();
                 String fill = companion == null ? "Serviço de Acessibilidade desligado" : companion.fill(current, ussdStep.getInput());
                 if (fill != null) {
                     ussdFlowGate.release(current);
-                    ((Map) CollectionsKt.last((List) list2)).put(PermissionsResponse.STATUS_KEY, "NOT_SENT");
+                    ((Map) CollectionsKt.last((List) list2)).put("status", "NOT_SENT");
                     pause(current, State.PAUSED_MENU, fill);
                 } else {
                     persist$default(this, false, 1, null);
@@ -917,7 +916,7 @@ public final class UssdSession {
                     }
                     stableKey = "";
                     List<Map<String, Object>> list = sends;
-                    ((Map) CollectionsKt.last((List) list)).put(PermissionsResponse.STATUS_KEY, "SENT");
+                    ((Map) CollectionsKt.last((List) list)).put("status", "SENT");
                     ((Map) CollectionsKt.last((List) list)).put("verified", true);
                     ((Map) CollectionsKt.last((List) list)).put("clickedAt", Long.valueOf(System.currentTimeMillis()));
                     ((Map) CollectionsKt.last((List) list)).put("clickedElapsedMs", Long.valueOf(SystemClock.elapsedRealtime()));
@@ -934,11 +933,11 @@ public final class UssdSession {
                 } else if (SetsKt.setOf((Object[]) new String[]{"VALUE_NOT_CONFIRMED", "FIELD_NOT_READY", "BUTTON_NOT_READY", "STALE_NODES"}).contains(str3) && i2 < 4) {
                     ussdSession.verify(ussdPopup, str2, str, i, 1 + i2);
                 } else if (Intrinsics.areEqual(str3, "CLICK_UNCERTAIN")) {
-                    ((Map) CollectionsKt.last((List) sends)).put(PermissionsResponse.STATUS_KEY, "UNKNOWN");
+                    ((Map) CollectionsKt.last((List) sends)).put("status", "UNKNOWN");
                     ussdSession.finish(State.UNKNOWN, "O Android não confirmou o clique; envio não repetido para evitar duplicação");
                 } else {
                     gate.release(ussdPopup);
-                    ((Map) CollectionsKt.last((List) sends)).put(PermissionsResponse.STATUS_KEY, "NOT_SENT");
+                    ((Map) CollectionsKt.last((List) sends)).put("status", "NOT_SENT");
                     ussdSession.pause(ussdPopup, State.PAUSED_MENU, "Resposta não enviada: " + str3 + "; nenhuma etapa foi consumida");
                 }
             }
@@ -1067,7 +1066,7 @@ public final class UssdSession {
                 pairArr[5] = TuplesKt.to("buttonId", Intrinsics.areEqual(current.getClosePath(), current.getCancelPath()) ? current.getCancelId() : current.getSendId());
                 pairArr[6] = TuplesKt.to("action", Intrinsics.areEqual(current.getClosePath(), current.getCancelPath()) ? "CANCEL" : "ACKNOWLEDGE");
                 pairArr[7] = TuplesKt.to("hasInput", Boolean.valueOf(current.getHasInput()));
-                pairArr[8] = TuplesKt.to(PermissionsResponse.STATUS_KEY, str);
+                pairArr[8] = TuplesKt.to("status", str);
                 pairArr[9] = TuplesKt.to("clickStatus", str);
                 pairArr[10] = TuplesKt.to("at", Long.valueOf(System.currentTimeMillis()));
                 Map<String, ? extends Object> mapOf = MapsKt.mapOf(pairArr);
@@ -1226,7 +1225,7 @@ public final class UssdSession {
                     }
                     Map<String, Object> mutableMap = new java.util.LinkedHashMap<>();
                     mutableMap.putAll(map);
-                    mutableMap.put(PermissionsResponse.STATUS_KEY, "CLOSED");
+                    mutableMap.put("status", "CLOSED");
                     mutableMap.put("closedAt", popupClosedAt);
                     mutableMap.put("verified", true);
                     finalDialog = mutableMap;
@@ -1504,7 +1503,7 @@ public final class UssdSession {
                 Iterator it3 = list2.iterator();
                 while (it3.hasNext()) {
                     Map map3 = (Map) it3.next();
-                    if (Intrinsics.areEqual(map3.get("step"), (Object) 4) && Intrinsics.areEqual(map3.get(PermissionsResponse.STATUS_KEY), "SENT") && Intrinsics.areEqual(map3.get("verified"), (Object) true)) {
+                    if (Intrinsics.areEqual(map3.get("step"), (Object) 4) && Intrinsics.areEqual(map3.get("status"), "SENT") && Intrinsics.areEqual(map3.get("verified"), (Object) true)) {
                         z = true;
                         break;
                     }

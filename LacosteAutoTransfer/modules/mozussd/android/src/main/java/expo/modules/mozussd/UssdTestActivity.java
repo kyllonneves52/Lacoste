@@ -470,7 +470,7 @@ public final class UssdTestActivity extends Activity {
             joinToString$default = null;
         }
         strArr[2] = joinToString$default;
-        String joinToString$default2 = CollectionsKt.joinToString$default(CollectionsKt.listOfNotNull((Object[]) strArr), "\n\n", null, null, 0, null, null, 62, null);
+        String joinToString$default2 = android.text.TextUtils.join("\n\n", CollectionsKt.listOfNotNull((Object[]) strArr));
         if (Intrinsics.areEqual(joinToString$default2, this.renderedLog)) {
             return;
         }

@@ -6,8 +6,6 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.database.sqlite.SQLiteStatement;
-import com.google.android.gms.common.internal.ImagesContract;
-import expo.modules.interfaces.permissions.PermissionsResponse;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,7 +79,7 @@ public final class SmsStore extends SQLiteOpenHelper {
             Unit unit = Unit.INSTANCE;
             if (writableDatabase.insertWithOnConflict("sms", null, contentValues, 4) != -1) {
                 if (config.optBoolean("enabled")) {
-                    String string = config.getString(ImagesContract.URL);
+                    String string = config.getString("url");
                     Intrinsics.checkNotNullExpressionValue(string, "getString(...)");
                     String string2 = config.getString("encryptedKey");
                     Intrinsics.checkNotNullExpressionValue(string2, "getString(...)");
@@ -137,9 +135,9 @@ public final class SmsStore extends SQLiteOpenHelper {
         ContentValues contentValues = new ContentValues();
         contentValues.put("sms_id", str);
         contentValues.put("channel", str2);
-        contentValues.put(ImagesContract.URL, str3);
+        contentValues.put("url", str3);
         contentValues.put("key", str4);
-        contentValues.put(PermissionsResponse.STATUS_KEY, "PENDING");
+        contentValues.put("status", "PENDING");
         contentValues.put("updated_at", Long.valueOf(j));
         Unit unit = Unit.INSTANCE;
         sQLiteDatabase.insertOrThrow("deliveries", null, contentValues);
@@ -228,7 +226,7 @@ public final class SmsStore extends SQLiteOpenHelper {
         Intrinsics.checkNotNullParameter(result, "result");
         SQLiteDatabase writableDatabase = getWritableDatabase();
         ContentValues contentValues = new ContentValues();
-        contentValues.put(PermissionsResponse.STATUS_KEY, result.getStatus());
+        contentValues.put("status", result.getStatus());
         if (result.getHttp() != null) {
             contentValues.put("http", result.getHttp());
         } else {
@@ -262,13 +260,13 @@ public final class SmsStore extends SQLiteOpenHelper {
                         int i2 = i;
                         pairArr[i2] = TuplesKt.to("id", Long.valueOf(cursor2.getLong(i)));
                         pairArr[1] = TuplesKt.to("channel", cursor2.getString(1));
-                        pairArr[2] = TuplesKt.to(PermissionsResponse.STATUS_KEY, cursor2.getString(2));
+                        pairArr[2] = TuplesKt.to("status", cursor2.getString(2));
                         pairArr[3] = TuplesKt.to("attempts", Integer.valueOf(cursor2.getInt(3)));
                         pairArr[4] = TuplesKt.to("http", cursor2.isNull(4) ? null : Integer.valueOf(cursor2.getInt(4)));
                         pairArr[5] = TuplesKt.to("response", cursor2.getString(5));
                         pairArr[6] = TuplesKt.to("detail", cursor2.getString(6));
                         pairArr[7] = TuplesKt.to("updatedAt", Long.valueOf(cursor2.getLong(7)));
-                        pairArr[8] = TuplesKt.to(ImagesContract.URL, cursor2.getString(8));
+                        pairArr[8] = TuplesKt.to("url", cursor2.getString(8));
                         arrayList2.add(MapsKt.mapOf(pairArr));
                         i = i2;
                     }

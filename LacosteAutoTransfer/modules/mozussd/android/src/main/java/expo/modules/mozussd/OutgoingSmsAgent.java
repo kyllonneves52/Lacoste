@@ -9,7 +9,6 @@ import android.os.Build;
 import android.telephony.SmsManager;
 import android.telephony.SubscriptionInfo;
 import android.telephony.SubscriptionManager;
-import expo.modules.interfaces.permissions.PermissionsResponse;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -184,7 +183,7 @@ public final class OutgoingSmsAgent {
             outgoingSmsStore.expire(currentTimeMillis);
             try {
                 for (JSONObject jSONObject : outgoingSmsStore.reports(longValue)) {
-                    boolean areEqual = Intrinsics.areEqual(jSONObject.getString(PermissionsResponse.STATUS_KEY), "SENT");
+                    boolean areEqual = Intrinsics.areEqual(jSONObject.getString("status"), "SENT");
                     JSONObject put = tick$identity(c, jSONObject).put("estado", areEqual ? "ENVIADA" : "TENTAR_NOVAMENTE").put("tentativas", jSONObject.getInt("attempts")).put("erro", jSONObject.optString("error"));
                     if (areEqual) {
                         put.put("attempt_id", jSONObject.getString("active_attempt")).put("partes", outgoingSmsStore.proof(jSONObject));

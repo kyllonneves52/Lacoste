@@ -10,7 +10,6 @@ import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
-import expo.modules.interfaces.permissions.PermissionsResponse;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,7 +35,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /* compiled from: ReceiptSpeech.kt */
-@Metadata(d1 = {"\u0000Y\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\u0010\u000e\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010\u000b\n\u0000\n\u0002\u0010\t\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u0002\n\u0002\b\u0002\n\u0002\b\u0007\n\u0002\u0010\b\n\u0002\b\u0006*\u0001\u001a\bÆ\u0002\u0018\u00002\u00020\u0001B\t\b\u0002¢\u0006\u0004\b\u0002\u0010\u0003J\u0018\u0010\u0010\u001a\n \u0012*\u0004\u0018\u00010\u00110\u00112\u0006\u0010\u0013\u001a\u00020\u0014H\u0002J\u0010\u0010\u0015\u001a\u0004\u0018\u00010\b2\u0006\u0010\u0013\u001a\u00020\u0014J\u0018\u0010\u0016\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u00142\u0006\u0010\u0018\u001a\u00020\bH\u0002JA\u0010\u001c\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u00142\u0006\u0010\u001d\u001a\u00020\b2\u0006\u0010\u001e\u001a\u00020\b2\u0006\u0010\u001f\u001a\u00020\b2\b\b\u0002\u0010\u0015\u001a\u00020\b2\n\b\u0002\u0010 \u001a\u0004\u0018\u00010!¢\u0006\u0002\u0010\"J\u0018\u0010#\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u00142\u0006\u0010$\u001a\u00020!H\u0002J\u0010\u0010%\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u0014H\u0002J\u0006\u0010&\u001a\u00020\u0017R\u000e\u0010\u0004\u001a\u00020\u0005X\u0082\u0004¢\u0006\u0002\n\u0000R*\u0010\u0006\u001a\u001e\u0012\u0004\u0012\u00020\b\u0012\u0004\u0012\u00020\b0\u0007j\u000e\u0012\u0004\u0012\u00020\b\u0012\u0004\u0012\u00020\b`\tX\u0082\u0004¢\u0006\u0002\n\u0000R\u0010\u0010\n\u001a\u0004\u0018\u00010\u000bX\u0082\u000e¢\u0006\u0002\n\u0000R\u000e\u0010\f\u001a\u00020\rX\u0082\u000e¢\u0006\u0002\n\u0000R\u000e\u0010\u000e\u001a\u00020\u000fX\u0082\u000e¢\u0006\u0002\n\u0000R\u0010\u0010\u0019\u001a\u00020\u001aX\u0082\u0004¢\u0006\u0004\n\u0002\u0010\u001b¨\u0006'"}, d2 = {"Lexpo/modules/mozussd/ReceiptSpeech;", "", "<init>", "()V", "main", "Landroid/os/Handler;", "pending", "Ljava/util/LinkedHashMap;", "", "Lkotlin/collections/LinkedHashMap;", "engine", "Landroid/speech/tts/TextToSpeech;", "ready", "", "nextInit", "", "prefs", "Landroid/content/SharedPreferences;", "kotlin.jvm.PlatformType", "context", "Landroid/content/Context;", PermissionsResponse.STATUS_KEY, "note", "", "text", "release", "expo/modules/mozussd/ReceiptSpeech$release$1", "Lexpo/modules/mozussd/ReceiptSpeech$release$1;", "announce", "receiptKey", "event", "name", "sim", "", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V", "initialized", "result", "drain", "settingsChanged", "mozusd_release"}, k = 1, mv = {2, 1, 0}, xi = 48)
+@Metadata(d1 = {"\u0000Y\n\u0002\u0018\u0002\n\u0002\u0010\u0000\n\u0002\b\u0003\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0002\u0010\u000e\n\u0002\u0018\u0002\n\u0000\n\u0002\u0018\u0002\n\u0000\n\u0002\u0010\u000b\n\u0000\n\u0002\u0010\t\n\u0000\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0018\u0002\n\u0002\b\u0002\n\u0002\u0010\u0002\n\u0002\b\u0002\n\u0002\b\u0007\n\u0002\u0010\b\n\u0002\b\u0006*\u0001\u001a\bÆ\u0002\u0018\u00002\u00020\u0001B\t\b\u0002¢\u0006\u0004\b\u0002\u0010\u0003J\u0018\u0010\u0010\u001a\n \u0012*\u0004\u0018\u00010\u00110\u00112\u0006\u0010\u0013\u001a\u00020\u0014H\u0002J\u0010\u0010\u0015\u001a\u0004\u0018\u00010\b2\u0006\u0010\u0013\u001a\u00020\u0014J\u0018\u0010\u0016\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u00142\u0006\u0010\u0018\u001a\u00020\bH\u0002JA\u0010\u001c\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u00142\u0006\u0010\u001d\u001a\u00020\b2\u0006\u0010\u001e\u001a\u00020\b2\u0006\u0010\u001f\u001a\u00020\b2\b\b\u0002\u0010\u0015\u001a\u00020\b2\n\b\u0002\u0010 \u001a\u0004\u0018\u00010!¢\u0006\u0002\u0010\"J\u0018\u0010#\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u00142\u0006\u0010$\u001a\u00020!H\u0002J\u0010\u0010%\u001a\u00020\u00172\u0006\u0010\u0013\u001a\u00020\u0014H\u0002J\u0006\u0010&\u001a\u00020\u0017R\u000e\u0010\u0004\u001a\u00020\u0005X\u0082\u0004¢\u0006\u0002\n\u0000R*\u0010\u0006\u001a\u001e\u0012\u0004\u0012\u00020\b\u0012\u0004\u0012\u00020\b0\u0007j\u000e\u0012\u0004\u0012\u00020\b\u0012\u0004\u0012\u00020\b`\tX\u0082\u0004¢\u0006\u0002\n\u0000R\u0010\u0010\n\u001a\u0004\u0018\u00010\u000bX\u0082\u000e¢\u0006\u0002\n\u0000R\u000e\u0010\f\u001a\u00020\rX\u0082\u000e¢\u0006\u0002\n\u0000R\u000e\u0010\u000e\u001a\u00020\u000fX\u0082\u000e¢\u0006\u0002\n\u0000R\u0010\u0010\u0019\u001a\u00020\u001aX\u0082\u0004¢\u0006\u0004\n\u0002\u0010\u001b¨\u0006'"}, d2 = {"Lexpo/modules/mozussd/ReceiptSpeech;", "", "<init>", "()V", "main", "Landroid/os/Handler;", "pending", "Ljava/util/LinkedHashMap;", "", "Lkotlin/collections/LinkedHashMap;", "engine", "Landroid/speech/tts/TextToSpeech;", "ready", "", "nextInit", "", "prefs", "Landroid/content/SharedPreferences;", "kotlin.jvm.PlatformType", "context", "Landroid/content/Context;", "status", "note", "", "text", "release", "expo/modules/mozussd/ReceiptSpeech$release$1", "Lexpo/modules/mozussd/ReceiptSpeech$release$1;", "announce", "receiptKey", "event", "name", "sim", "", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V", "initialized", "result", "drain", "settingsChanged", "mozusd_release"}, k = 1, mv = {2, 1, 0}, xi = 48)
 /* loaded from: /home/workdir/artifacts/VendaAuto_Recovered/FINAL_RECOVERY/dex/classes3.dex */
 public final class ReceiptSpeech {
     private static TextToSpeech engine;
@@ -109,22 +108,21 @@ public final class ReceiptSpeech {
         Intrinsics.checkNotNullParameter(status, "status");
         if (ReceiptVoiceSettings.INSTANCE.raw(context).optBoolean("enabled", true) && (text = ReceiptSpeechPolicy.INSTANCE.text(event, name, status, sim)) != null) {
             final Context applicationContext = context.getApplicationContext();
-            MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = (receiptKey + ":" + event).getBytes(Charsets.UTF_8);
-            Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
-            byte[] digest = messageDigest.digest(bytes);
-            Intrinsics.checkNotNullExpressionValue(digest, "digest(...)");
-            final String joinToString$default = toHex(digest);
-                    announce$lambda$0 = ReceiptSpeech.announce$lambda$0(((Byte) obj).byteValue());
-                    return announce$lambda$0;
-                }
-            }, 30, (Object) null);
-            main.post(new Runnable() { // from class: expo.modules.mozussd.ReceiptSpeech$$ExternalSyntheticLambda1
-                @Override // java.lang.Runnable
-                public final void run() {
-                    ReceiptSpeech.announce$lambda$4(applicationContext, joinToString$default, text);
-                }
-            });
+            try {
+                MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
+                byte[] bytes = (receiptKey + ":" + event).getBytes(Charsets.UTF_8);
+                Intrinsics.checkNotNullExpressionValue(bytes, "getBytes(...)");
+                byte[] digest = messageDigest.digest(bytes);
+                Intrinsics.checkNotNullExpressionValue(digest, "digest(...)");
+                final String joinToString$default = toHex(digest);
+                main.post(new Runnable() { // from class: expo.modules.mozussd.ReceiptSpeech$$ExternalSyntheticLambda1
+                    @Override // java.lang.Runnable
+                    public final void run() {
+                        ReceiptSpeech.announce$lambda$4(applicationContext, joinToString$default, text);
+                    }
+                });
+            } catch (Exception ignored) {
+            }
         }
     }
 

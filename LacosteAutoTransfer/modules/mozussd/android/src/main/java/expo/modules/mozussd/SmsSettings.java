@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.PowerManager;
-import com.google.android.gms.common.internal.ImagesContract;
 import java.util.Map;
 import kotlin.Metadata;
 import kotlin.collections.CollectionsKt;
@@ -51,11 +50,11 @@ public final class SmsSettings {
     public final Map<String, Object> view(Context context) {
         Intrinsics.checkNotNullParameter(context, "context");
         JSONObject raw = raw(context);
-        String optString = raw.optString(ImagesContract.URL);
+        String optString = raw.optString("url");
         if (StringsKt.isBlank(optString)) {
             optString = SmsDeliveryPolicy.DEFAULT_URL;
         }
-        raw.put(ImagesContract.URL, optString);
+        raw.put("url", optString);
         Intrinsics.checkNotNullExpressionValue(raw.optString("encryptedKey"), "optString(...)");
         boolean z = true;
         raw.put("hasApiKey", !StringsKt.isBlank(r2));
@@ -96,16 +95,16 @@ public final class SmsSettings {
         if (input.has("consentVersion")) {
             jSONObject.put("consentVersion", input.optInt("consentVersion"));
         }
-        String optString = jSONObject.optString(ImagesContract.URL);
+        String optString = jSONObject.optString("url");
         if (StringsKt.isBlank(optString)) {
             optString = SmsDeliveryPolicy.DEFAULT_URL;
         }
-        String optString2 = input.optString(ImagesContract.URL, optString);
+        String optString2 = input.optString("url", optString);
         SmsDeliveryPolicy smsDeliveryPolicy = SmsDeliveryPolicy.INSTANCE;
         Intrinsics.checkNotNull(optString2);
         if (!jSONObject.optBoolean("allowHttp") && jSONObject.optBoolean("enabled")) {
             z = false;
-            jSONObject.put(ImagesContract.URL, smsDeliveryPolicy.destination(optString2, z));
+            jSONObject.put("url", smsDeliveryPolicy.destination(optString2, z));
             String optString3 = input.optString("apiKey");
             Intrinsics.checkNotNullExpressionValue(optString3, "optString(...)");
             obj = StringsKt.trim(optString3).toString();
@@ -159,11 +158,11 @@ public final class SmsSettings {
             }
             AutomationService.INSTANCE.reconcile(context);
             if (enabled(context)) {
-                SmsForwarder.kick$default(SmsForwarder.INSTANCE, context, null, 2, null);
+                SmsForwarder.INSTANCE.kick(context, null);
             }
         }
         z = true;
-        jSONObject.put(ImagesContract.URL, smsDeliveryPolicy.destination(optString2, z));
+        jSONObject.put("url", smsDeliveryPolicy.destination(optString2, z));
         String optString32 = input.optString("apiKey");
         Intrinsics.checkNotNullExpressionValue(optString32, "optString(...)");
         obj = StringsKt.trim(optString32).toString();

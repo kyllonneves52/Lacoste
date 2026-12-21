@@ -4,7 +4,6 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
-import expo.modules.interfaces.permissions.PermissionsResponse;
 import expo.modules.kotlin.activityresult.DataPersistorKt;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -147,7 +146,7 @@ public final class OutgoingSmsStore extends SQLiteOpenHelper {
         String uuid;
         Intrinsics.checkNotNullParameter(job, "job");
         JSONObject jSONObject = (JSONObject) CollectionsKt.firstOrNull((List) rows("SELECT status FROM jobs WHERE id=?", new String[]{String.valueOf(job.getLong("id"))}));
-        if (!CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"READY", "RETRY"}), jSONObject != null ? jSONObject.optString(PermissionsResponse.STATUS_KEY) : null)) {
+        if (!CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"READY", "RETRY"}), jSONObject != null ? jSONObject.optString("status") : null)) {
             throw new IllegalStateException("Este SMS já está a enviar ou foi confirmado.".toString());
         }
         uuid = UUID.randomUUID().toString();
@@ -189,7 +188,7 @@ public final class OutgoingSmsStore extends SQLiteOpenHelper {
             JSONObject jSONObject3 = (JSONObject) CollectionsKt.first((List) rows("SELECT * FROM jobs WHERE id=?", new String[]{String.valueOf(id)}));
             if (OutgoingSmsPolicy.INSTANCE.complete(arrayList2)) {
                 writableDatabase.execSQL("UPDATE jobs SET status='SENT',active_attempt=?,error='',report_pending=1 WHERE id=? AND status<>'ACKED'", new Object[]{attempt, Long.valueOf(id)});
-            } else if (OutgoingSmsPolicy.INSTANCE.failed(arrayList2) && Intrinsics.areEqual(jSONObject3.optString("active_attempt"), attempt) && Intrinsics.areEqual(jSONObject3.optString(PermissionsResponse.STATUS_KEY), "SENDING")) {
+            } else if (OutgoingSmsPolicy.INSTANCE.failed(arrayList2) && Intrinsics.areEqual(jSONObject3.optString("active_attempt"), attempt) && Intrinsics.areEqual(jSONObject3.optString("status"), "SENDING")) {
                 ArrayList arrayList3 = new ArrayList();
                 for (Object obj : arrayList2) {
                     Integer num = (Integer) obj;
@@ -284,7 +283,7 @@ public final class OutgoingSmsStore extends SQLiteOpenHelper {
         List<JSONObject> rows = rows("SELECT status,COUNT(*) total FROM jobs WHERE owner=? GROUP BY status", new String[]{String.valueOf(owner)});
         LinkedHashMap linkedHashMap = new LinkedHashMap(RangesKt.coerceAtLeast(MapsKt.mapCapacity(CollectionsKt.collectionSizeOrDefault(rows, 10)), 16));
         for (JSONObject jSONObject : rows) {
-            Pair pair = TuplesKt.to(jSONObject.getString(PermissionsResponse.STATUS_KEY), Long.valueOf(jSONObject.getLong("total")));
+            Pair pair = TuplesKt.to(jSONObject.getString("status"), Long.valueOf(jSONObject.getLong("total")));
             linkedHashMap.put(pair.getFirst(), pair.getSecond());
         }
         return linkedHashMap;

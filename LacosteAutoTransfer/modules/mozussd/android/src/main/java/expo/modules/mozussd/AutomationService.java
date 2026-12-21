@@ -36,7 +36,7 @@ public final class AutomationService extends Service {
                 return;
             }
             if (SmsSettings.INSTANCE.background(AutomationService.this)) {
-                SmsForwarder.kick$default(SmsForwarder.INSTANCE, AutomationService.this, null, 2, null);
+                SmsForwarder.INSTANCE.kick(AutomationService.this, null);
             }
             if (NativeNotifications.INSTANCE.enabled(AutomationService.this)) {
                 NativeNotifications.INSTANCE.kick(AutomationService.this);

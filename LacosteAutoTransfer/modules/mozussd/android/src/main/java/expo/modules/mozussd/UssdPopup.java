@@ -389,7 +389,7 @@ public final /* data */ class UssdPopup {
         }
         String str3 = this.cancelPath;
         if (str3 != null) {
-            if (!SetsKt.setOf((Object[]) new String[]{"cancelar", "cancel", "fechar", "close", "dismiss", "dispensar", "sair", "exit", "nao", "no"}).contains(StringsKt.trimEnd(UssdFlowPolicyKt.normalized(this.cancelLabel), new char[]{'.', '!', ':'})) && (!StringsKt.isBlank(this.cancelLabel) || !StringsKt.endsWith$default(this.cancelId, "/button2", false, 2, (Object) null))) {
+            if (!SetsKt.setOf((Object[]) new String[]{"cancelar", "cancel", "fechar", "close", "dismiss", "dispensar", "sair", "exit", "nao", "no"}).contains(StringsKt.trimEnd(UssdFlowPolicyKt.normalized(this.cancelLabel), new char[]{'.', '!', ':'})) && (!StringsKt.isBlank(this.cancelLabel) || !(this.cancelId != null && this.cancelId.endsWith("/button2")))) {
                 str3 = null;
             }
             if (str3 != null) {

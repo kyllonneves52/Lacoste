@@ -7,8 +7,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import com.google.android.gms.dynamite.descriptors.com.google.mlkit.dynamite.barcode.ModuleDescriptor;
-import com.google.android.material.internal.ViewUtils;
 import expo.modules.interfaces.permissions.PermissionsResponse;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -145,7 +143,7 @@ public final class ClientesMbAgent {
         while (it.hasNext()) {
             JSONObject jSONObject = new JSONObject(raw.getJSONObject(((IntIterator) it).nextInt()).toString());
             Intrinsics.checkNotNullExpressionValue(jSONObject.optString("encryptedKey"), "optString(...)");
-            jSONObject.put("hasApiKey", !StringsKt.isBlank(r4));
+            jSONObject.put("hasApiKey", !StringsKt.isBlank(jSONObject.optString("encryptedKey")));
             jSONObject.remove("encryptedKey");
             arrayList.add(UssdStorage.INSTANCE.toMap(jSONObject));
         }
@@ -287,7 +285,7 @@ public final class ClientesMbAgent {
             if (!StringsKt.isBlank(host) && url.getUserInfo() == null && url.getQuery() == null && url.getRef() == null) {
                 String path = url.getPath();
                 Intrinsics.checkNotNullExpressionValue(path, "getPath(...)");
-                if (!StringsKt.endsWith$default(path, "/ativos", false, 2, (Object) null)) {
+                if (!path.endsWith("/ativos")) {
                     throw new IllegalArgumentException("O link GET deve terminar em /ativos".toString());
                 }
                 String externalForm = url.toExternalForm();
@@ -387,7 +385,7 @@ public final class ClientesMbAgent {
                 LinkedHashSet linkedHashSet3 = linkedHashSet2;
                 int i3 = length;
                 int i4 = i;
-                JSONObject put2 = put.put("name", take).put("pullUrl", destination).put("resultUrl", StringsKt.removeSuffix(destination, "/ativos") + (StringsKt.contains$default(destination, "/api/mozusd/", false, 2, (Object) null) ? "/resultado" : "/concluir")).put("encryptedKey", optString).put("enabled", jSONObject2.optBoolean("enabled"));
+                JSONObject put2 = put.put("name", take).put("pullUrl", destination).put("resultUrl", StringsKt.removeSuffix(destination, "/ativos") + (destination.contains("/api/mozusd/") ? "/resultado" : "/concluir")).put("encryptedKey", optString).put("enabled", jSONObject2.optBoolean("enabled"));
                 if (Intrinsics.areEqual(jSONObject != null ? jSONObject.optString("id") : null, string2)) {
                     if (Intrinsics.areEqual(jSONObject.optString("pullUrl"), destination)) {
                         SmsSecrets smsSecrets = SmsSecrets.INSTANCE;
@@ -413,66 +411,25 @@ public final class ClientesMbAgent {
             if (jSONObject != null && !linkedHashSet.contains(jSONObject.getString("id"))) {
                 throw new IllegalArgumentException("Aguarde a entrega do resultado antes de remover este revendedor".toString());
             }
-            Iterable until2 = RangesKt.until(0, jSONArray.length());
-            if (!(until2 instanceof Collection) || !((Collection) until2).isEmpty()) {
-                Iterator it2 = until2.iterator();
-                while (true) {
-                    if (!it2.hasNext()) {
-                        break;
-                    }
-                    if (jSONArray.getJSONObject(((IntIterator) it2).nextInt()).optBoolean("enabled")) {
-                        if (Build.VERSION.SDK_INT >= 33) {
-                            if (context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
-                                throw new IllegalArgumentException("Permita notificações para manter a automação visível".toString());
-                            }
-                        }
-                    }
-                }
-                putString = sharedPreferences2.edit().putString(CONFIG, jSONArray.toString());
-                for (Map.Entry entry : linkedHashMap3.entrySet()) {
-                    String str2 = (String) entry.getKey();
-                    JSONObject jSONObject4 = (JSONObject) entry.getValue();
-                    IntRange until3 = RangesKt.until(0, jSONArray.length());
-                    ArrayList arrayList = new ArrayList(CollectionsKt.collectionSizeOrDefault(until3, 10));
-                    Iterator<Integer> it3 = until3.iterator();
-                    while (it3.hasNext()) {
-                        arrayList.add(jSONArray.getJSONObject(((IntIterator) it3).nextInt()));
-                    }
-                    Iterator it4 = arrayList.iterator();
-                    while (true) {
-                        if (!it4.hasNext()) {
-                            obj = obj4;
-                            break;
-                        }
-                        obj = it4.next();
-                        if (Intrinsics.areEqual(((JSONObject) obj).optString("id"), str2)) {
-                            break;
-                        }
-                    }
-                    JSONObject jSONObject5 = (JSONObject) obj;
-                    if (jSONObject5 != null && Intrinsics.areEqual(jSONObject5.optString("pullUrl"), jSONObject4.optString("pullUrl"))) {
-                        SmsSecrets smsSecrets2 = SmsSecrets.INSTANCE;
-                        String optString5 = jSONObject5.optString("encryptedKey");
-                        Intrinsics.checkNotNullExpressionValue(optString5, "optString(...)");
-                        String open = smsSecrets2.open(optString5);
-                        SmsSecrets smsSecrets3 = SmsSecrets.INSTANCE;
-                        String optString6 = jSONObject4.optString("encryptedKey");
-                        Intrinsics.checkNotNullExpressionValue(optString6, "optString(...)");
-                        if (!Intrinsics.areEqual(open, smsSecrets3.open(optString6))) {
-                        }
-                    }
-                    putString.remove("clientesmb.pull." + str2);
-                }
-                if (putString.commit()) {
-                    throw new IllegalStateException("Não foi possível guardar os revendedores".toString());
-                }
-                config = config(context);
+            boolean anyEnabled = false;
+            for (int idx = 0; idx < jSONArray.length(); idx++) {
+                if (jSONArray.getJSONObject(idx).optBoolean("enabled")) { anyEnabled = true; break; }
             }
-            putString = sharedPreferences2.edit().putString(CONFIG, jSONArray.toString());
-            while (r3.hasNext()) {
+            if (anyEnabled && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+                throw new IllegalArgumentException("Permita notificações para manter a automação visível");
             }
-            if (putString.commit()) {
+            SharedPreferences.Editor editor = sharedPreferences2.edit().putString(CONFIG, jSONArray.toString());
+            for (Object entryObject : linkedHashMap3.entrySet()) {
+                Map.Entry<?, ?> entry = (Map.Entry<?, ?>) entryObject;
+                String oldId = String.valueOf(entry.getKey());
+                boolean retained = false;
+                for (int idx = 0; idx < jSONArray.length(); idx++) {
+                    if (Intrinsics.areEqual(jSONArray.getJSONObject(idx).optString("id"), oldId)) { retained = true; break; }
+                }
+                if (!retained) editor.remove("clientesmb.pull." + oldId);
             }
+            if (!editor.commit()) throw new IllegalStateException("Não foi possível guardar os revendedores");
+            config = config(context);
         }
         return config;
     }
@@ -704,7 +661,7 @@ public final class ClientesMbAgent {
                 return MapsKt.mapOf(TuplesKt.to("state", "CANCELLED"), TuplesKt.to("resultReady", true), TuplesKt.to("popupClosed", true), TuplesKt.to("code", "*162#"), TuplesKt.to("sim", Integer.valueOf(i)), TuplesKt.to("destinatario_pode_ter_sido_enviado", false), TuplesKt.to("error", "Revendedor pausado durante a consulta; não iniciou USSD"));
             }
         }
-        return UssdSession.start$default(UssdSession.INSTANCE, context2, z ? "*100#" : "*162#", i - 1, list, "DIALER", str, !z, z ? "BALANCE" : "TRANSFER", null, null, ViewUtils.EDGE_TO_EDGE_FLAGS, null);
+        return UssdSession.start$default(UssdSession.INSTANCE, context2, z ? "*100#" : "*162#", i - 1, list, "DIALER", str, !z, z ? "BALANCE" : "TRANSFER", null, null, 768, null);
     }
 
     /* JADX WARN: Code restructure failed: missing block: B:48:0x0147, code lost:
@@ -845,16 +802,16 @@ public final class ClientesMbAgent {
             arrayList = null;
         }
         if (arrayList == null) {
-            arrayList = CollectionsKt.emptyList();
+            arrayList = new ArrayList();
         }
         JSONArray optJSONArray2 = session.optJSONArray("sends");
         if (optJSONArray2 == null) {
             optJSONArray2 = new JSONArray();
         }
         if (Intrinsics.areEqual(session.optString("code"), code) && session.optInt("sim") == sim && session.optBoolean("popupClosed") && session.optBoolean("resultReady") && Intrinsics.areEqual(arrayList, steps)) {
-            Iterable<IndexedValue> withIndex = CollectionsKt.withIndex(steps);
+            Iterable<IndexedValue<UssdStep>> withIndex = CollectionsKt.withIndex(steps);
             if (!(withIndex instanceof Collection) || !((Collection) withIndex).isEmpty()) {
-                for (IndexedValue indexedValue : withIndex) {
+                for (IndexedValue<UssdStep> indexedValue : withIndex) {
                     int index = indexedValue.getIndex();
                     String str = (String) indexedValue.component2();
                     Iterable until2 = RangesKt.until(0, optJSONArray2.length());
@@ -976,8 +933,7 @@ public final class ClientesMbAgent {
                 }
             });
         } catch (Exception e2) {
-            e = e2;
-            mapOf = MapsKt.mapOf(TuplesKt.to("state", "UNKNOWN"), TuplesKt.to("resultReady", true), TuplesKt.to("popupClosed", false), TuplesKt.to("error", "Falha ao preparar o pacote: " + e.getClass().getSimpleName()));
+            mapOf = MapsKt.mapOf(TuplesKt.to("state", "UNKNOWN"), TuplesKt.to("resultReady", true), TuplesKt.to("popupClosed", false), TuplesKt.to("error", "Falha ao preparar o pacote: " + e2.getClass().getSimpleName()));
             if (terminal(new JSONObject(mapOf))) {
             }
         }
@@ -998,7 +954,7 @@ public final class ClientesMbAgent {
         ArrayList arrayList = new ArrayList(CollectionsKt.collectionSizeOrDefault(list2, 10));
         Iterator it = list2.iterator();
         while (it.hasNext()) {
-            arrayList.add(new UssdStep((String) it.next(), null, 2, 0 == true ? 1 : 0));
+            arrayList.add(new UssdStep((String) it.next(), null));
         }
         ArrayList arrayList2 = arrayList;
         boolean z2 = !z;
@@ -1050,7 +1006,7 @@ public final class ClientesMbAgent {
         long currentTimeMillis = System.currentTimeMillis();
         Intrinsics.checkNotNull(string2);
         note$default(this, string2, "Recibo " + work.getLong("receiptId") + " · " + work.getJSONObject("packageProgram").getString("name") + " · envio " + (work.optInt("packageIndex") + 1) + " · " + removeSuffix + " · SIM " + packageOp.getInt("sim"), false, 4, null);
-        if (StringsKt.endsWith$default(string, "_WAIT", false, 2, (Object) null)) {
+        if (string.endsWith("_WAIT")) {
             String string3 = work.getString("nativeJobId");
             Intrinsics.checkNotNullExpressionValue(string3, "getString(...)");
             JSONObject current = current(context, string3);
@@ -1111,6 +1067,7 @@ public final class ClientesMbAgent {
         Code decompiled incorrectly, please refer to instructions dump.
     */
     private final boolean executePending(Context context, final JSONObject work) {
+        Exception error = null;
         Context context2;
         String str;
         String str2;
@@ -1202,7 +1159,7 @@ public final class ClientesMbAgent {
                 str9 = str5;
                 str7 = "getString(...)";
                 str10 = str6;
-                if (!StringsKt.startsWith$default(optString3, "PACKAGE_", false, 2, (Object) null)) {
+                if (!optString3.startsWith("PACKAGE_")) {
                     work.put("phase", "OUTBOX");
                 }
             }
@@ -1213,10 +1170,10 @@ public final class ClientesMbAgent {
             Intrinsics.checkNotNullExpressionValue(optString, "optString(...)");
             str12 = "descartado";
         } catch (Exception e) {
-            e = e;
+            error = e;
         }
         try {
-            if (StringsKt.startsWith$default(optString, "PACKAGE_", false, 2, (Object) null)) {
+            if (optString.startsWith("PACKAGE_")) {
                 executePackage(context, work);
             } else {
                 String string3 = work.getString("phase");
@@ -1262,9 +1219,9 @@ public final class ClientesMbAgent {
                                                         saveWork(context, work);
                                                         return true;
                                                     } catch (Exception e2) {
-                                                        e = e2;
+                                                        error = e2;
                                                         Intrinsics.checkNotNull(str11);
-                                                        note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                                        note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                                         return true;
                                                     }
                                                 }
@@ -1289,7 +1246,7 @@ public final class ClientesMbAgent {
                                         try {
                                             request$default = request$default(clientesMbAgent, context, jSONObject6, string5, jSONObject5, false, 16, null);
                                         } catch (Exception e3) {
-                                            e = e3;
+                                            error = e3;
                                         }
                                         try {
                                             if (request$default.optBoolean("recebido")) {
@@ -1301,11 +1258,11 @@ public final class ClientesMbAgent {
                                                         throw new IllegalArgumentException("Resultado ainda não aceite".toString());
                                                     }
                                                 } catch (Exception e4) {
-                                                    e = e4;
+                                                    error = e4;
                                                     clientesMbAgent = this;
                                                     str11 = str23;
                                                     Intrinsics.checkNotNull(str11);
-                                                    note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                                    note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                                     return true;
                                                 }
                                             }
@@ -1336,21 +1293,21 @@ public final class ClientesMbAgent {
                                                             activeName = "";
                                                             return true;
                                                         } catch (Exception e5) {
-                                                            e = e5;
+                                                            error = e5;
                                                             clientesMbAgent = this;
                                                             str11 = str3;
                                                             Intrinsics.checkNotNull(str11);
-                                                            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                                            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                                             return true;
                                                         }
                                                     }
                                                 } catch (Exception e6) {
-                                                    e = e6;
+                                                    error = e6;
                                                     str3 = str23;
                                                     clientesMbAgent = this;
                                                     str11 = str3;
                                                     Intrinsics.checkNotNull(str11);
-                                                    note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                                    note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                                     return true;
                                                 }
                                             }
@@ -1365,12 +1322,12 @@ public final class ClientesMbAgent {
                                             if (putString.commit()) {
                                             }
                                         } catch (Exception e7) {
-                                            e = e7;
+                                            error = e7;
                                             clientesMbAgent = this;
                                             str21 = str23;
                                             str11 = str21;
                                             Intrinsics.checkNotNull(str11);
-                                            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                             return true;
                                         }
                                         break;
@@ -1378,11 +1335,11 @@ public final class ClientesMbAgent {
                                         try {
                                             break;
                                         } catch (Exception e8) {
-                                            e = e8;
+                                            error = e8;
                                             str21 = str3;
                                             str11 = str21;
                                             Intrinsics.checkNotNull(str11);
-                                            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                             return true;
                                         }
                                     case -233231105:
@@ -1540,18 +1497,18 @@ public final class ClientesMbAgent {
                                         return true;
                                 }
                             } catch (Exception e9) {
-                                e = e9;
+                                error = e9;
                                 clientesMbAgent = this;
                             }
                         } catch (Exception e10) {
-                            e = e10;
+                            error = e10;
                         }
                     } catch (Exception e11) {
-                        e = e11;
+                        error = e11;
                         str11 = str3;
                         clientesMbAgent = this;
                         Intrinsics.checkNotNull(str11);
-                        note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                        note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                         return true;
                     }
                 }
@@ -1560,10 +1517,10 @@ public final class ClientesMbAgent {
             }
             return true;
         } catch (Exception e12) {
-            e = e12;
+            error = e12;
             clientesMbAgent = this;
             Intrinsics.checkNotNull(str11);
-            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+            note$default(clientesMbAgent, str11, "Pedido conservado no telefone; retoma HTTP em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
             return true;
         }
         str13 = "phase";
@@ -1592,6 +1549,7 @@ public final class ClientesMbAgent {
 
     /* JADX WARN: Multi-variable type inference failed */
     public final boolean tick(Context context) {
+        Exception error = null;
         String str;
         Context context2;
         String str2;
@@ -1624,10 +1582,10 @@ public final class ClientesMbAgent {
                 arrayList2.add(obj);
             }
         }
-        for (JSONObject jSONObject : CollectionsKt.sortedWith(arrayList2, new Comparator() { // from class: expo.modules.mozussd.ClientesMbAgent$tick$$inlined$sortedBy$1
+        for (JSONObject jSONObject : CollectionsKt.<JSONObject>sortedWith(arrayList2, new Comparator<JSONObject>() { // from class: expo.modules.mozussd.ClientesMbAgent$tick$$inlined$sortedBy$1
             /* JADX WARN: Multi-variable type inference failed */
             @Override // java.util.Comparator
-            public final int compare(T t, T t2) {
+            public final int compare(JSONObject t, JSONObject t2) {
                 Map map;
                 Map map2;
                 map = ClientesMbAgent.lastPoll;
@@ -1697,10 +1655,10 @@ public final class ClientesMbAgent {
                                         Intrinsics.checkNotNull(put);
                                         return clientesMbAgent.executePending(context2, put);
                                     } catch (Exception e) {
-                                        e = e;
+                                        error = e;
                                         str3 = str11;
                                         Intrinsics.checkNotNull(str);
-                                        note$default(clientesMbAgent, str, "Consulta falhou; nova tentativa em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                        note$default(clientesMbAgent, str, "Consulta falhou; nova tentativa em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                         context3 = context2;
                                         str4 = str2;
                                         str5 = str3;
@@ -1709,7 +1667,7 @@ public final class ClientesMbAgent {
                                         str6 = null;
                                     }
                                 } catch (Exception e2) {
-                                    e = e2;
+                                    error = e2;
                                 }
                             } else {
                                 if (!sharedPreferences.edit().remove(str8).commit()) {
@@ -1728,11 +1686,11 @@ public final class ClientesMbAgent {
                                         AutomationWake.INSTANCE.requestForReceipt(context2, "clientesmb:" + str + ":" + request$default.optLong("pendente_recibo_id"));
                                         clientesMbAgent.note(str, "Recibo na fila; a ligar o ecrã. Se houver PIN/padrão, desbloqueie para executar", true);
                                     } catch (Exception e3) {
-                                        e = e3;
+                                        error = e3;
                                         str3 = str11;
                                         str2 = str9;
                                         Intrinsics.checkNotNull(str);
-                                        note$default(clientesMbAgent, str, "Consulta falhou; nova tentativa em 30 segundos (" + clientesMbAgent.failureDetail(e) + ")", false, 4, null);
+                                        note$default(clientesMbAgent, str, "Consulta falhou; nova tentativa em 30 segundos (" + clientesMbAgent.failureDetail(error) + ")", false, 4, null);
                                         context3 = context2;
                                         str4 = str2;
                                         str5 = str3;
@@ -1746,7 +1704,7 @@ public final class ClientesMbAgent {
                                     clientesMbAgent.note(string2, "Ligado; aguarda telefone desbloqueado, permissões e sessão anterior fechada", true);
                                 }
                             } catch (Exception e4) {
-                                e = e4;
+                                error = e4;
                                 str = string2;
                             }
                         }
@@ -1756,14 +1714,14 @@ public final class ClientesMbAgent {
                         str5 = str11;
                         str4 = str9;
                     } catch (Exception e5) {
-                        e = e5;
+                        error = e5;
                         context2 = context3;
                         str3 = str11;
                         str2 = str9;
                         str = string2;
                     }
                 } catch (Exception e6) {
-                    e = e6;
+                    error = e6;
                     str = string2;
                     context2 = context3;
                     str2 = str4;
@@ -1795,7 +1753,7 @@ public final class ClientesMbAgent {
         Intrinsics.checkNotNull(openConnection, "null cannot be cast to non-null type java.net.HttpURLConnection");
         HttpURLConnection httpURLConnection = (HttpURLConnection) openConnection;
         try {
-            httpURLConnection.setConnectTimeout(ModuleDescriptor.MODULE_VERSION);
+            httpURLConnection.setConnectTimeout(12000);
             httpURLConnection.setReadTimeout(15000);
             httpURLConnection.setInstanceFollowRedirects(false);
             httpURLConnection.setUseCaches(false);

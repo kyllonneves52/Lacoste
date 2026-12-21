@@ -120,7 +120,7 @@ public final class SmsSettings {
                                 break;
                             }
                             i++;
-                        } else if (!StringsKt.contains$default(obj, "{v=", false, 2, (Object) null)) {
+                        } else if (!obj.contains("{v=")) {
                             jSONObject.put("encryptedKey", SmsSecrets.INSTANCE.seal(obj));
                         }
                     }

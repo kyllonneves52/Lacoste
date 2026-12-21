@@ -228,6 +228,8 @@ public final /* data */ class ScreenNode {
         return this.editable || StringsKt.contains(this.className, "EditText", true);
     }
 
+    private static String afterLastSlash(String value) { if (value == null) return ""; int i = value.lastIndexOf('/'); return i >= 0 ? value.substring(i + 1) : value; }
+
     public final boolean button() {
         if (!StringsKt.contains(this.className, "Button", true)) {
             if (!new Regex("button[123]").matches(afterLastSlash(this.resourceId))) {

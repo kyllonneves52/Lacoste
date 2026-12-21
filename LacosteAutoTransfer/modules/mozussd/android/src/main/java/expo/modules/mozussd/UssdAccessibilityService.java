@@ -275,7 +275,7 @@ public final class UssdAccessibilityService extends AccessibilityService {
                 UssdSession ussdSession = UssdSession.INSTANCE;
                 CharSequence packageName6 = event.getPackageName();
                 String obj2 = packageName6 != null ? packageName6.toString() : null;
-                if (ussdSession.canReadReceiptResponse(obj2 != null ? obj2 : "") && event.getEventType() == 32 && StringsKt.endsWith$default(obj, "Activity", false, 2, (Object) null)) {
+                if (ussdSession.canReadReceiptResponse(obj2 != null ? obj2 : "") && event.getEventType() == 32 && obj.endsWith("Activity")) {
                     String str3 = obj;
                     if (!StringsKt.contains(str3, "Ussd", true) && !StringsKt.contains(str3, "Mmi", true)) {
                         this.dialogWindows.remove(Integer.valueOf(event.getWindowId()));
@@ -468,7 +468,7 @@ public final class UssdAccessibilityService extends AccessibilityService {
                         obj2 = "";
                     }
                     String normalized = UssdFlowPolicyKt.normalized(obj2);
-                    boolean z2 = (StringsKt.contains$default(normalized, "ussd", false, 2, (Object) null) || StringsKt.contains$default(normalized, "mmi", false, 2, (Object) null)) ? z : false;
+                    boolean z2 = (normalized.contains("ussd") || normalized.contains("mmi")) ? z : false;
                     Capture capture2 = capture(root, phonePackages, (this.dialogWindows.contains(Integer.valueOf(accessibilityWindowInfo2.getId())) || z2) ? z : false, this.ussdWindows.contains(Integer.valueOf(accessibilityWindowInfo2.getId())) || z2);
                     if (capture2 != null) {
                         arrayList.add(capture2);

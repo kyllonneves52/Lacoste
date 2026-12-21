@@ -197,7 +197,7 @@ public final class OutgoingSmsStore extends SQLiteOpenHelper {
                     }
                     arrayList3.add(obj);
                 }
-                defer(jSONObject3, "Android informou falha SMS (" + CollectionsKt.joinToString$default(arrayList3, ",", null, null, 0, null, null, 62, null) + "). Nova tentativa automática.", false);
+                defer(jSONObject3, "Android informou falha SMS (" + android.text.TextUtils.join(",", (java.lang.Iterable<?>) arrayList3) + "). Nova tentativa automática.", false);
             }
             writableDatabase.setTransactionSuccessful();
         } finally {

@@ -192,7 +192,8 @@ public final class UssdSession {
             if (string == null) {
                 return;
             }
-            Map<String, ? extends Object> mutableMap = MapsKt.toMutableMap(UssdStorage.INSTANCE.toMap(new JSONObject(string)));
+            Map<String, Object> mutableMap = new java.util.LinkedHashMap<>();
+            mutableMap.putAll(UssdStorage.INSTANCE.toMap(new JSONObject(string)));
             int i = 2;
             boolean contains = CollectionsKt.contains(CollectionsKt.listOf((Object[]) new String[]{"COMPLETED", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"}), mutableMap.get("state"));
             if (!contains) {
@@ -234,14 +235,14 @@ public final class UssdSession {
                     ArrayList arrayList3 = new ArrayList(CollectionsKt.collectionSizeOrDefault(list2, 10));
                     Iterator it = list2.iterator();
                     while (it.hasNext()) {
-                        arrayList3.add(new UssdStep(String.valueOf(it.next()), str, i, null == true ? 1 : 0));
+                        arrayList3.add(new UssdStep(String.valueOf(it.next()), str));
                     }
                     arrayList = arrayList3;
                 } else {
                     arrayList = null;
                 }
                 if (arrayList == null) {
-                    arrayList = CollectionsKt.emptyList();
+                    arrayList = new ArrayList();
                 }
                 steps = arrayList;
                 Object obj8 = mutableMap.get("stepsCompleted");
@@ -270,7 +271,7 @@ public final class UssdSession {
                     arrayList2 = null;
                 }
                 if (arrayList2 == null) {
-                    arrayList2 = CollectionsKt.emptyList();
+                    arrayList2 = new ArrayList();
                 }
                 list3.addAll(arrayList2);
                 sends.clear();
@@ -281,13 +282,12 @@ public final class UssdSession {
                         Map map = obj12 instanceof Map ? (Map) obj12 : null;
                         if (map != null) {
                             List<Map<String, Object>> list7 = sends;
-                            Set<Map.Entry> entrySet = map.entrySet();
-                            LinkedHashMap linkedHashMap = new LinkedHashMap(RangesKt.coerceAtLeast(MapsKt.mapCapacity(CollectionsKt.collectionSizeOrDefault(entrySet, 10)), 16));
-                            for (Map.Entry entry : entrySet) {
-                                Pair pair = TuplesKt.to(String.valueOf(entry.getKey()), entry.getValue());
-                                linkedHashMap.put(pair.getFirst(), pair.getSecond());
+                            Set<? extends Map.Entry<?, ?>> entrySet = map.entrySet();
+                            LinkedHashMap<String, Object> linkedHashMap = new LinkedHashMap<>(RangesKt.coerceAtLeast(MapsKt.mapCapacity(CollectionsKt.collectionSizeOrDefault(entrySet, 10)), 16));
+                            for (Map.Entry<?, ?> entry : entrySet) {
+                                linkedHashMap.put(String.valueOf(entry.getKey()), entry.getValue());
                             }
-                            list7.add(MapsKt.toMutableMap(linkedHashMap));
+                            list7.add(linkedHashMap);
                         }
                     }
                 }
@@ -487,12 +487,12 @@ public final class UssdSession {
                         arrayList.add(new UssdStep(((UssdStep) it2.next()).getInput(), null, 2, null));
                     }
                     steps = arrayList;
-                    answerIndex = z;
+                    answerIndex = 0;
                     transport = requestedTransport;
                     selectedSim = "SIM " + (slot + 1) + " · " + ((Object) subscriptionInfo.getCarrierName());
                     menuText = "";
-                    lastError = r6;
-                    popup = r6;
+                    lastError = null;
+                    popup = null;
                     stableKey = "";
                     observedKey = "";
                     pauseKey = "";
@@ -500,14 +500,14 @@ public final class UssdSession {
                     logs.clear();
                     menus.clear();
                     sends.clear();
-                    operatorConfirmation = r6;
+                    operatorConfirmation = null;
                     gate.reset();
                     completion.reset();
-                    flowCompletedAt = r6;
-                    finalDialog = r6;
-                    popupClosedAt = r6;
+                    flowCompletedAt = null;
+                    finalDialog = null;
+                    popupClosedAt = null;
                     pendingOutcome = State.COMPLETED;
-                    carrierFinalSeen = z;
+                    carrierFinalSeen = false;
                     closeActions.clear();
                     state = State.DIALING;
                     log(selectedSim + ": a iniciar " + code + " pelo motor " + transport);
@@ -515,7 +515,7 @@ public final class UssdSession {
                     log("Modo SEQUENCE_ONLY: sem texto esperado, sem validação de opções ou filtros semânticos; responde apenas na ordem configurada, uma vez por novo modal/campo pronto");
                     log(awaitCarrierFinal ? "ClientesMB: aguardar o resultado final da operadora antes de fechar o popup" : "Modo CLOSE_THEN_CALLBACK: após a última etapa, fechar Cancelar/OK e confirmar a ausência do modal antes do JSON final");
                     log(networkSummary(app, subscriptionInfo.getSubscriptionId()));
-                    persist$default(this, z, 1, r6);
+                    persist$default(this, false, 1, null);
                     armReminder();
                     armReceiptTimer();
                     try {
@@ -669,10 +669,10 @@ public final class UssdSession {
                             telecomManager.placeCall(parse, bundle);
                             log("USSD enviado para a conta de chamadas " + phoneAccountHandle.getId() + "; a aguardar o modal");
                             if (companion != null) {
-                                UssdAccessibilityService.requestScan$default(companion, 0L, 1, r6);
+                                UssdAccessibilityService.requestScan$default(companion, 0L, 1, null);
                             }
                         }
-                        persist$default(this, false, 1, r6);
+                        persist$default(this, false, 1, null);
                     } catch (Exception e) {
                         finish(State.FAILED, "Não foi possível iniciar o USSD: " + e.getClass().getSimpleName() + ": " + e.getMessage());
                     }
@@ -1074,7 +1074,7 @@ public final class UssdSession {
                 finalDialog = mapOf;
                 List<Map<String, Object>> list = closeActions;
                 Intrinsics.checkNotNull(mapOf);
-                list.add(mapOf);
+                list.add(new java.util.LinkedHashMap<String, Object>(mapOf));
                 if (!SetsKt.setOf((Object[]) new String[]{"CLOSE_CLICKED", "CLICK_UNCERTAIN"}).contains(str)) {
                     ussdCompletionTracker.notClicked(current);
                 }
@@ -1224,7 +1224,8 @@ public final class UssdSession {
                         pairArr[5] = TuplesKt.to("at", popupClosedAt);
                         map = MapsKt.mapOf(pairArr);
                     }
-                    Map<String, ? extends Object> mutableMap = MapsKt.toMutableMap(map);
+                    Map<String, Object> mutableMap = new java.util.LinkedHashMap<>();
+                    mutableMap.putAll(map);
                     mutableMap.put(PermissionsResponse.STATUS_KEY, "CLOSED");
                     mutableMap.put("closedAt", popupClosedAt);
                     mutableMap.put("verified", true);
@@ -1411,13 +1412,21 @@ public final class UssdSession {
         ussdSession.persist(z);
     }
 
+    private static Map<String, Object> castSnapshot(Map<?, ?> value) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : value.entrySet()) {
+            if (entry.getKey() != null) result.put(String.valueOf(entry.getKey()), entry.getValue());
+        }
+        return result;
+    }
+
     public final synchronized Map<String, Object> snapshot() {
         Object obj;
         ArrayList arrayList;
         boolean z;
         List<Map<String, Object>> timings;
         Map<String, ? extends Object> map;
-        Map<String, ? extends Object> map2 = restored;
+        Map<String, Object> map2 = restored == null ? null : castSnapshot(restored);
         if (map2 != null) {
             if (state != State.IDLE) {
                 map2 = null;
@@ -1581,7 +1590,7 @@ public final class UssdSession {
             }
             emptyList = arrayList;
         } catch (Exception unused) {
-            emptyList = CollectionsKt.emptyList();
+            emptyList = new ArrayList();
         }
         pairArr[5] = TuplesKt.to("dialerAccounts", emptyList);
         pairArr[6] = TuplesKt.to("trustedPhonePackages", CollectionsKt.toList(UssdAccessibilityService.INSTANCE.phonePackages(app)));

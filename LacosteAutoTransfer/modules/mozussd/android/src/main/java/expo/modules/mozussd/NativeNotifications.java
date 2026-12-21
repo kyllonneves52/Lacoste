@@ -171,7 +171,7 @@ public final class NativeNotifications {
         ArrayList<StatusBarNotification> arrayList = new ArrayList();
         for (StatusBarNotification statusBarNotification : activeNotifications) {
             String tag = statusBarNotification.getTag();
-            if (tag != null && StringsKt.startsWith$default(tag, "VendaAuto:", false, 2, (Object) null)) {
+            if (tag != null && tag.startsWith("VendaAuto:")) {
                 arrayList.add(statusBarNotification);
             }
         }
@@ -389,7 +389,7 @@ public final class NativeNotifications {
                                 }
                                 if (responseCode == 200 && (contentType = r5.getContentType()) != null) {
                                     boolean z3 = true;
-                                    if (StringsKt.startsWith$default(contentType, "text/event-stream", false, 2, (Object) null)) {
+                                    if (contentType.startsWith("text/event-stream")) {
                                         Ref.ObjectRef objectRef = new Ref.ObjectRef();
                                         objectRef.element = "";
                                         InputStream inputStream = r5.getInputStream();
@@ -413,7 +413,7 @@ public final class NativeNotifications {
                                                     if (StringsKt.startsWith$default(readLine, "event:", z2, 2, (Object) null)) {
                                                         objectRef.element = StringsKt.trim(StringsKt.substringAfter$default(readLine, ':', (String) null, 2, (Object) null)).toString();
                                                     }
-                                                    if (StringsKt.startsWith$default(readLine, "data:", false, 2, (Object) null)) {
+                                                    if (readLine.startsWith("data:")) {
                                                         JSONObject jSONObject = new JSONObject(StringsKt.trim(StringsKt.substringAfter$default(readLine, ':', (String) null, 2, (Object) null)).toString());
                                                         if (jSONObject.optLong("revendedor_id") != j) {
                                                             throw new IllegalArgumentException("O aviso não pertence à conta ligada".toString());

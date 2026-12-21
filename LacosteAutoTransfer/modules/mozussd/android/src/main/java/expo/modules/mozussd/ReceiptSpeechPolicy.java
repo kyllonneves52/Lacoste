@@ -22,7 +22,7 @@ public final class ReceiptSpeechPolicy {
     public final boolean simLimitReached(String content) {
         Intrinsics.checkNotNullParameter(content, "content");
         String normalized = UssdFlowPolicyKt.normalized(content);
-        if (StringsKt.contains$default(normalized, "tempo limite", false, 2, (Object) null) || StringsKt.contains$default(normalized, "limite de tempo", false, 2, (Object) null) || new Regex("\\b(?:nao|ainda nao)\\s+(?:foi\\s+)?(?:atingiu|atingido|alcancou|alcancado|excedeu|excedido)").containsMatchIn(normalized)) {
+        if (normalized.contains("tempo limite") || normalized.contains("limite de tempo") || new Regex("\\b(?:nao|ainda nao)\\s+(?:foi\\s+)?(?:atingiu|atingido|alcancou|alcancado|excedeu|excedido)").containsMatchIn(normalized)) {
             return false;
         }
         return new Regex("\\blimite\\b.{0,90}\\b(?:atingid[oa]|excedid[oa]|alcancad[oa]|ultrapassad[oa])\\b|\\b(?:atingiu|excedeu|alcancou|ultrapassou)\\b.{0,90}\\blimite\\b|\\blimit\\b.{0,35}\\b(?:reached|exceeded)\\b", RegexOption.DOT_MATCHES_ALL).containsMatchIn(normalized);

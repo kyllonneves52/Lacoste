@@ -465,7 +465,7 @@ public final class UssdTestActivity extends Activity {
             str2 = null;
         }
         strArr[1] = str2;
-        String joinToString$default = CollectionsKt.joinToString$default(list, "\n", null, null, 0, null, null, 62, null);
+        String joinToString$default = android.text.TextUtils.join("\n", (java.lang.Iterable<?>) list);
         if (StringsKt.isBlank(joinToString$default)) {
             joinToString$default = null;
         }

@@ -31,7 +31,7 @@ public final class PackageFlowPolicy {
                 return null;
             }
             String replace = new Regex("[ \\u00a0]").replace((CharSequence) ((MatchResult) CollectionsKt.single(list)).getGroupValues().get(1), "");
-            Double doubleOrNull = StringsKt.toDoubleOrNull((Intrinsics.areEqual(unit, "MB") && new Regex("[0-9]{1,3}(?:[.,][0-9]{3})+").matches(replace)) ? StringsKt.replace$default(StringsKt.replace$default(replace, ".", "", false, 4, (Object) null), ",", "", false, 4, (Object) null) : StringsKt.replace$default(replace, ',', '.', false, 4, (Object) null));
+            Double doubleOrNull = StringsKt.toDoubleOrNull((Intrinsics.areEqual(unit, "MB") && new Regex("[0-9]{1,3}(?:[.,][0-9]{3})+").matches(replace)) ? StringsKt.replace$default(replace.replace(".", ""), ",", "", false, 4, (Object) null) : StringsKt.replace$default(replace, ',', '.', false, 4, (Object) null));
             if (doubleOrNull != null) {
                 double doubleValue = doubleOrNull.doubleValue();
                 if (Math.abs(doubleValue) <= Double.MAX_VALUE && 0.0d <= doubleValue && doubleValue <= 1.0E8d) {

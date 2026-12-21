@@ -104,17 +104,15 @@ public final class SmsStore extends SQLiteOpenHelper {
                     if (str3 == null) {
                         str3 = "";
                     }
-                    if (StringsKt.startsWith$default(trimEnd, "https://", false, 2, (Object) null) && !StringsKt.isBlank(str2) && !StringsKt.isBlank(str3)) {
+                    if (trimEnd.startsWith("https://") && !StringsKt.isBlank(str2) && !StringsKt.isBlank(str3)) {
                         try {
                             receive$delivery(writableDatabase, uuid, currentTimeMillis, "pagamento", trimEnd + "/devices/" + str2 + "/sms", SmsSecrets.INSTANCE.seal(str3));
                             writableDatabase = writableDatabase;
                             uuid = uuid;
-                        } catch (Throwable th) {
-                            th = th;
-                            writableDatabase = writableDatabase;
-                            writableDatabase.endTransaction();
+                        } catch (Throwable t) {
+                            if (writableDatabase.inTransaction()) writableDatabase.endTransaction();
                             trim();
-                            throw th;
+                            throw t;
                         }
                     }
                 }
@@ -126,8 +124,10 @@ public final class SmsStore extends SQLiteOpenHelper {
             writableDatabase.endTransaction();
             trim();
             return null;
-        } catch (Throwable th2) {
-            th = th2;
+        } catch (Throwable t) {
+            if (writableDatabase.inTransaction()) writableDatabase.endTransaction();
+            trim();
+            throw t;
         }
     }
 

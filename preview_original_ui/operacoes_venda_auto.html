@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Venda Auto — Operações (preview do layout original Hermes)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #111;
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+  }
+  .phone {
+    width: 360px;
+    max-width: 100%;
+    background: #000;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  /* Status bar fake */
+  .status-bar {
+    height: 28px;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    font-size: 11px;
+    color: #ccc;
+  }
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px 6px;
+  }
+  .brand-row { display: flex; align-items: center; gap: 8px; }
+  .logo {
+    width: 28px; height: 28px;
+    position: relative;
+    font-weight: 900; font-size: 22px; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .logo::after {
+    content: "";
+    position: absolute;
+    right: 0; bottom: 3px;
+    width: 7px; height: 7px;
+    background: #e53935;
+    border-radius: 50%;
+  }
+  .brand { font-size: 15px; font-weight: 700; letter-spacing: 0.4px; }
+  .version { font-size: 12px; color: #888; }
+  .screen-title {
+    font-size: 28px; font-weight: 800;
+    padding: 4px 16px 12px;
+  }
+  /* Tabs */
+  .tabs {
+    display: flex;
+    margin: 0 16px 16px;
+    background: #1a1a1a;
+    border-radius: 12px;
+    padding: 4px;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px 0;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #888;
+    cursor: pointer;
+  }
+  .tab.active { background: #2a2a2a; color: #fff; }
+  /* Content */
+  .content { flex: 1; overflow-y: auto; padding: 0 16px 90px; }
+  .card {
+    background: #111;
+    border: 1px solid #222;
+    border-radius: 16px;
+    padding: 18px;
+    margin-bottom: 14px;
+  }
+  .card-title { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+  }
+  .row-label { color: #ccc; font-size: 15px; }
+  .row-value { color: #888; font-size: 14px; }
+  .row-value.good { color: #4caf50; }
+  .divider { height: 1px; background: #222; }
+  .btn {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+    padding: 14px;
+    text-align: center;
+    border-radius: 12px;
+    border: 1px solid #333;
+    background: #1f1f1f;
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+  }
+  .btn:active { background: #2a2a2a; }
+  .help { color: #999; font-size: 13px; line-height: 1.5; margin-bottom: 8px; }
+  /* Bottom nav */
+  .bottom-nav {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    display: flex;
+    background: #0a0a0a;
+    border-top: 1px solid #222;
+    padding: 8px 0 22px;
+  }
+  .nav-item {
+    flex: 1;
+    text-align: center;
+    color: #666;
+    font-size: 10px;
+  }
+  .nav-item.active { color: #e53935; }
+  .nav-icon { font-size: 18px; display: block; margin-bottom: 2px; }
+  .note {
+    margin-top: 20px;
+    padding: 12px;
+    background: #1a1a00;
+    border: 1px solid #444400;
+    border-radius: 8px;
+    font-size: 12px;
+    color: #ccc;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+  <div class="phone">
+    <div class="status-bar">
+      <span>00:48</span>
+      <span>KB/s  46%</span>
+    </div>
+
+    <div class="header">
+      <div class="brand-row">
+        <div class="logo">V</div>
+        <span class="brand">VENDA AUTO</span>
+      </div>
+      <span class="version">v0.9.1 · 20</span>
+    </div>
+
+    <div class="screen-title">Operações</div>
+
+    <div class="tabs">
+      <div class="tab active">Atividade</div>
+      <div class="tab">Histórico</div>
+      <div class="tab">SMS</div>
+    </div>
+
+    <div class="content">
+      <div class="card">
+        <div class="card-title">Serviço USSD</div>
+        <div class="row">
+          <span class="row-label">Acessibilidade</span>
+          <span class="row-value">Desligada</span>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
+          <span class="row-label">Chamadas</span>
+          <span class="row-value">Permissão pendente</span>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
+          <span class="row-label">Sessão</span>
+          <span class="row-value good">Pronto</span>
+        </div>
+        <button class="btn">CONCEDER PERMISSÕES</button>
+        <button class="btn">ABRIR ACESSIBILIDADE</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Tela de testes separada</div>
+        <p class="help">Configure o código, o SIM e as respostas em Configurações → USSD.</p>
+        <p class="help">O botão abaixo abre outra janela Android, sem campos de edição. Nessa janela, carregue em EXECUTAR TESTE para iniciar o USSD.</p>
+        <button class="btn">ABRIR TELA DE TESTE</button>
+      </div>
+
+      <div class="note">
+        <strong>Preview visual</strong><br>
+        Este HTML é uma réplica estática do layout original que está dentro do ficheiro Hermes.<br>
+        No APK compilado com o plugin, a app real carrega o bytecode original completo.
+      </div>
+    </div>
+
+    <div class="bottom-nav">
+      <div class="nav-item"><span class="nav-icon">▦</span>Painel</div>
+      <div class="nav-item active"><span class="nav-icon">⇄</span>Operações</div>
+      <div class="nav-item"><span class="nav-icon">⚙</span>Configurações</div>
+      <div class="nav-item"><span class="nav-icon">🏷</span>Preços</div>
+      <div class="nav-item"><span class="nav-icon">ⓘ</span>Sobre</div>
+    </div>
+  </div>
+</body>
+</html>

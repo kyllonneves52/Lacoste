@@ -15,7 +15,11 @@ export default {
         'android.permission.SEND_SMS','android.permission.SYSTEM_ALERT_WINDOW'
       ]
     },
-    plugins: ['expo-router', './plugins/withMozUssdAndroid'],
+    plugins: [
+      'expo-router',
+      './plugins/withMozUssdAndroid',
+      './plugins/withOriginalHermesBundle'   // força UI original do Hermes em todo prebuild
+    ],
     experiments: { typedRoutes: true },
     extra: { router: {} },
     backgroundColor: '#000000',

@@ -8,7 +8,9 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild",
     "prebuild:clean": "expo prebuild --clean",
-    "doctor": "expo-doctor"
+    "doctor": "expo-doctor",
+    "use-original-bundle": "bash scripts/use-original-bundle.sh",
+    "android:original": "npx expo prebuild --platform android && bash scripts/use-original-bundle.sh && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.0",

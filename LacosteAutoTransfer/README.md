@@ -2,7 +2,28 @@
 
 A aplicação comunica com a API PostgreSQL central através de `src/api.ts`.
 
-## Configuração
+## Layout visual original (Venda Auto)
+
+Para a app mostrar **exatamente** o layout, botões e temas do APK original (o ecrã preto "Venda Auto" e todos os outros ecrãs), usa o bytecode Hermes original:
+
+```bash
+cd LacosteAutoTransfer
+npm install --legacy-peer-deps
+npx expo prebuild --platform android --no-install
+npm run use-original-bundle    # ← carrega a UI original completa
+cd android && ./gradlew assembleDebug
+```
+
+Ou:
+
+```bash
+npm run android:original
+```
+
+O ficheiro `assets/index.android.bundle.hermes` contém a UI completa original.  
+A configuração (nome LACOSTE AUTO, package, versão, etc.) **não é alterada**.
+
+## Configuração normal
 1. Iniciar a API e aplicar `api/migrations/001_init.sql` (migração automática no arranque).
 2. Definir `DEVICE_TOKEN` no servidor.
 3. Na app abrir Configurações e preencher URL pública da API, ID único do Android e o mesmo token DEVICE.

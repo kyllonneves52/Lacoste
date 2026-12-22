@@ -25,8 +25,8 @@ function withMozUssdAndroid(config) {
     ensure(app.service, C+'AutomationService', {'android:exported':'false','android:foregroundServiceType':'specialUse'});
     ensure(app.service, C+'SmsDeliveryJob', {'android:permission':'android.permission.BIND_JOB_SERVICE','android:exported':'false'});
     ensure(app.service, C+'OutgoingSmsJob', {'android:permission':'android.permission.BIND_JOB_SERVICE','android:exported':'false'});
-    ensure(app.service, C+'LacostePushService', {'android:exported':'false'});
-    const push = app.service.find(x => x.$?.['android:name'] === C+'LacostePushService');
+    ensure(app.service, C+'VendaPushService', {'android:exported':'false'});
+    const push = app.service.find(x => x.$?.['android:name'] === C+'VendaPushService');
     push['intent-filter'] = push['intent-filter'] || [{ action:[{$:{'android:name':'com.google.firebase.MESSAGING_EVENT'}}] }];
     ensure(app.receiver, C+'IncomingSmsReceiver', {'android:permission':'android.permission.BROADCAST_SMS','android:exported':'true'});
     const incomingSms = app.receiver.find(x => x.$?.['android:name'] === C+'IncomingSmsReceiver');

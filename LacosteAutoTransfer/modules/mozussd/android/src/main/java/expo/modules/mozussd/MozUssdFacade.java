@@ -6,6 +6,7 @@ import android.provider.Settings;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,8 +47,12 @@ public final class MozUssdFacade {
 
   public static void boot(Context c) {
     try { callStatic("LacostePushService", "sync", new Class<?>[]{Context.class}, c); } catch (Throwable ignored) {}
-    try { call(instance("UssdSession"), "restoreInterrupted", new Class<?>[]{Context.class}, c); } catch (Throwable ignored) {}
-    try { call(instance("AutomationService"), "reconcile", new Class<?>[]{Context.class}, c); } catch (Throwable ignored) {}
+    try { UssdSession.INSTANCE.restoreInterrupted(c); } catch (Throwable ignored) {}
+    try {
+      Map<String, Object> remote = remoteConfig(c);
+      if (Boolean.TRUE.equals(remote.get("enabled"))) ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
+      call(instance("AutomationService"), "reconcile", new Class<?>[]{Context.class}, c);
+    } catch (Throwable ignored) {}
     try {
       Object settings = instance("SmsSettings");
       Boolean enabled = (Boolean) call(settings, "enabled", new Class<?>[]{Context.class}, c);
@@ -73,16 +78,21 @@ public final class MozUssdFacade {
     }
     out.put("callPermission", c.checkSelfPermission(android.Manifest.permission.CALL_PHONE)
         == android.content.pm.PackageManager.PERMISSION_GRANTED);
-    try { out.put("active", call(instance("UssdSession"), "active", new Class<?>[]{})); }
+    try { out.put("active", UssdSession.INSTANCE.active()); }
     catch (Throwable t) { out.put("active", false); }
     out.put("requireExpectedText", false);
     out.put("executionMode", "SEQUENCE_ONLY");
     return out;
   }
 
-  public static Object remoteConfig(Context c) {
-    try { return call(instance("UssdRemoteAgent"), "config", new Class<?>[]{Context.class}, c); }
-    catch (Throwable t) { return new JSONObject(); }
+  /** Always return a React Native bridge-compatible map. Never leak org.json.JSONObject. */
+  @SuppressWarnings("unchecked")
+  public static Map<String, Object> remoteConfig(Context c) {
+    try {
+      Object value = call(instance("UssdRemoteAgent"), "config", new Class<?>[]{Context.class}, c);
+      if (value instanceof Map) return (Map<String, Object>) value;
+    } catch (Throwable ignored) {}
+    return new HashMap<>();
   }
 
   public static Object remoteStatus() {
@@ -90,25 +100,70 @@ public final class MozUssdFacade {
     catch (Throwable t) { return Collections.emptyMap(); }
   }
 
-  public static Object configureRemote(Context c, String raw) {
+  @SuppressWarnings("unchecked")
+  public static Map<String, Object> configureRemote(Context c, String raw) {
     try {
-      return call(instance("UssdRemoteAgent"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, new JSONObject(raw));
+      Object value = call(instance("UssdRemoteAgent"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, new JSONObject(raw == null ? "{}" : raw));
+      if (value instanceof Map) return (Map<String, Object>) value;
+      return remoteConfig(c);
     } catch (Exception e) {
-      throw new RuntimeException(e);
+      throw new RuntimeException("Não foi possível guardar a configuração da automação: " + e.getMessage(), e);
     }
   }
 
-  public static Object smsConfig(Context c) {
-    try { return call(instance("SmsSettings"), "view", new Class<?>[]{Context.class}, c); }
-    catch (Throwable t) { return new JSONObject(); }
+  public static Map<String, Object> smsConfig(Context c) {
+    try {
+      Object value = call(instance("SmsSettings"), "view", new Class<?>[]{Context.class}, c);
+      if (value instanceof JSONObject) return jsonToMap((JSONObject) value);
+      if (value instanceof Map) {
+        @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) value;
+        return map;
+      }
+    } catch (Throwable ignored) {}
+    return new HashMap<>();
   }
 
-  public static Object configureSms(Context c, String raw) {
+  public static Map<String, Object> configureSms(Context c, String raw) {
     try {
-      return call(instance("SmsSettings"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, new JSONObject(raw));
+      Object value = call(instance("SmsSettings"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, new JSONObject(raw == null ? "{}" : raw));
+      if (value instanceof JSONObject) return jsonToMap((JSONObject) value);
+      if (value instanceof Map) {
+        @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) value;
+        return map;
+      }
+      return smsConfig(c);
     } catch (Exception e) {
-      throw new RuntimeException(e);
+      throw new RuntimeException("Não foi possível guardar a configuração SMS: " + e.getMessage(), e);
     }
+  }
+
+  /** Converts Android JSON objects recursively to types supported by the Expo bridge. */
+  private static Map<String, Object> jsonToMap(JSONObject json) {
+    Map<String, Object> out = new HashMap<>();
+    if (json == null) return out;
+    java.util.Iterator<String> keys = json.keys();
+    while (keys.hasNext()) {
+      String key = keys.next();
+      Object value = json.opt(key);
+      if (value == JSONObject.NULL) value = null;
+      else if (value instanceof JSONObject) value = jsonToMap((JSONObject) value);
+      else if (value instanceof org.json.JSONArray) value = jsonToList((org.json.JSONArray) value);
+      out.put(key, value);
+    }
+    return out;
+  }
+
+  private static List<Object> jsonToList(org.json.JSONArray array) {
+    List<Object> out = new java.util.ArrayList<>();
+    if (array == null) return out;
+    for (int i = 0; i < array.length(); i++) {
+      Object value = array.opt(i);
+      if (value == JSONObject.NULL) value = null;
+      else if (value instanceof JSONObject) value = jsonToMap((JSONObject) value);
+      else if (value instanceof org.json.JSONArray) value = jsonToList((org.json.JSONArray) value);
+      out.add(value);
+    }
+    return out;
   }
 
   public static Object smsHistory(Context c) {
@@ -133,38 +188,25 @@ public final class MozUssdFacade {
     } catch (Throwable ignored) {}
   }
 
-  public static Object fullStatus(Context c) {
-    Map<String, Object> out = new HashMap<>();
-    try { out.put("session", call(instance("UssdSession"), "snapshot", new Class<?>[]{})); } catch (Throwable t) { out.put("session", null); }
-    try { out.put("remote", remoteStatus()); } catch (Throwable ignored) {}
-    try { out.put("sms", smsConfig(c)); } catch (Throwable ignored) {}
-    return out;
-  }
 
-  @SuppressWarnings("unchecked")
-  public static Object startSession(Context c, String code, int sim, String stepsJson, String mode, String jobId, boolean awaitCarrier, boolean requireExpected, String expect) {
+  public static Map<String, Object> startSession(Context c, String code, int sim, String stepsJson, String mode, String jobId, boolean awaitCarrier, boolean requireExpected, String expect) {
     try {
-      Object session = instance("UssdSession");
-      List<?> steps = Collections.emptyList();
+      List<UssdStep> steps;
       try {
-        Class<?> kt = Class.forName("expo.modules.mozussd.MozUssdModuleKt");
-        Method parse = kt.getMethod("parseSteps", org.json.JSONArray.class);
-        steps = (List<?>) parse.invoke(null, new org.json.JSONArray(stepsJson == null ? "[]" : stepsJson));
-      } catch (Throwable ignored) {}
-      try {
-        return call(session, "start", new Class<?>[]{Context.class, String.class, int.class, List.class, String.class, String.class, boolean.class, boolean.class, String.class},
-            c, code, sim, steps, mode, jobId, awaitCarrier, requireExpected, expect);
-      } catch (Throwable t) {
-        return call(session, "start", new Class<?>[]{Context.class, String.class, int.class, List.class, String.class, String.class, boolean.class},
-            c, code, sim, steps, mode, jobId, awaitCarrier);
+        steps = MozUssdModuleKt.parseSteps(new org.json.JSONArray(stepsJson == null || stepsJson.trim().isEmpty() ? "[]" : stepsJson));
+      } catch (Exception parseError) {
+        throw new IllegalArgumentException("Lista de passos USSD inválida: " + parseError.getMessage(), parseError);
       }
+      // Direct class reference guarantees UssdSession is linked into the Android module.
+      // Current engine supports the carrier-final flag; expected-text policy remains explicitly disabled.
+      return UssdSession.INSTANCE.start(c, code, sim, steps, mode, jobId, awaitCarrier);
     } catch (Exception e) {
-      throw new RuntimeException(e);
+      throw new RuntimeException("Falha ao iniciar sessão USSD: " + e.getMessage(), e);
     }
   }
 
   public static Object cancelSession() {
-    try { return call(instance("UssdSession"), "cancel", new Class<?>[]{}); }
+    try { return UssdSession.INSTANCE.cancel(); }
     catch (Throwable t) { return null; }
   }
 
@@ -177,10 +219,176 @@ public final class MozUssdFacade {
   public static Map<String, Object> diagnostics(Context c) {
     Map<String, Object> out = new HashMap<>();
     out.put("service", "MozUssd");
-    try { out.put("activeSession", call(instance("UssdSession"), "active", new Class<?>[]{})); }
+    try { out.put("activeSession", UssdSession.INSTANCE.active()); }
     catch (Throwable t) { out.put("activeSession", false); }
     try { out.put("remote", remoteStatus()); } catch (Throwable ignored) {}
     try { out.put("sms", smsConfig(c)); } catch (Throwable ignored) {}
     return out;
   }
+  private static android.content.SharedPreferences appPrefs(Context c) {
+    return c.getApplicationContext().getSharedPreferences("lacoste_ui_state", Context.MODE_PRIVATE);
+  }
+
+  private static void ensureDailyCounters(Context c) {
+    String today = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(new java.util.Date());
+    android.content.SharedPreferences p = appPrefs(c);
+    if (!today.equals(p.getString("counter_day", ""))) {
+      p.edit().putString("counter_day", today).putInt("used_sim1", 0).putInt("used_sim2", 0).apply();
+    }
+  }
+
+  public static String androidId(Context c) {
+    String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
+    return id == null ? "" : id;
+  }
+
+  public static boolean setFixedNumber(Context c, int sim, String raw) {
+    if (sim != 1 && sim != 2) return false;
+    String n = raw == null ? "" : raw.replaceAll("\\D", "");
+    if (!n.isEmpty() && !n.matches("^(84|85)\\d{7}$")) return false;
+    appPrefs(c).edit().putString(sim == 1 ? "fixed_sim1" : "fixed_sim2", n).apply();
+    return true;
+  }
+
+  public static void resetDailyLimit(Context c, int sim) {
+    if (sim != 1 && sim != 2) throw new IllegalArgumentException("SIM deve ser 1 ou 2");
+    ensureDailyCounters(c);
+    appPrefs(c).edit().putInt(sim == 1 ? "used_sim1" : "used_sim2", 0).apply();
+  }
+
+  public static void resetAllDailyLimits(Context c) {
+    ensureDailyCounters(c);
+    appPrefs(c).edit().putInt("used_sim1", 0).putInt("used_sim2", 0).apply();
+  }
+
+  public static void setCreditSimPreference(Context c, int sim) {
+    if (sim < 0 || sim > 2) throw new IllegalArgumentException("SIM preferencial inválido");
+    appPrefs(c).edit().putInt("credit_sim", sim).apply();
+  }
+
+  public static void recordTransferSuccess(Context c, int sim) {
+    if (sim != 1 && sim != 2) return;
+    ensureDailyCounters(c);
+    android.content.SharedPreferences p = appPrefs(c);
+    String key = sim == 1 ? "used_sim1" : "used_sim2";
+    p.edit().putInt(key, Math.min(10, p.getInt(key, 0) + 1)).apply();
+  }
+
+  public static void setBalance(Context c, int sim, String balance) {
+    if (sim != 1 && sim != 2) return;
+    appPrefs(c).edit().putString(sim == 1 ? "balance_sim1" : "balance_sim2", balance == null ? "—" : balance).apply();
+  }
+
+  public static Map<String, Object> fullStatus(Context c) {
+    Map<String, Object> out = new HashMap<>();
+    try { out.put("session", UssdSession.INSTANCE.snapshot()); } catch (Throwable t) { out.put("session", null); }
+    try { out.put("remote", remoteStatus()); } catch (Throwable ignored) {}
+    try { out.put("sms", smsConfig(c)); } catch (Throwable ignored) {}
+    ensureDailyCounters(c);
+    android.content.SharedPreferences p = appPrefs(c);
+    out.put("numeroFixoSim1", p.getString("fixed_sim1", ""));
+    out.put("numeroFixoSim2", p.getString("fixed_sim2", ""));
+    out.put("simCreditoDisponivel", p.getInt("credit_sim", 0));
+    out.put("transferenciasRestantesSim1", Math.max(0, 10 - p.getInt("used_sim1", 0)));
+    out.put("transferenciasRestantesSim2", Math.max(0, 10 - p.getInt("used_sim2", 0)));
+    try { out.put("saldoSim1", p.getString("balance_sim1", "—")); } catch (Throwable ignored) {}
+    try { out.put("saldoSim2", p.getString("balance_sim2", "—")); } catch (Throwable ignored) {}
+    return out;
+  }
+
+  public static Map<String, Object> permissionStatus(Context c) {
+    Map<String, Object> out = new HashMap<>();
+    out.put("phone", c.checkSelfPermission(android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        && c.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED);
+    out.put("sms", c.checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED);
+    out.put("notifications", android.os.Build.VERSION.SDK_INT < 33 || c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED);
+    try {
+      Object acc = instance("UssdAccessibilityService");
+      out.put("accessibility", call(acc, "isEnabled", new Class<?>[]{Context.class}, c));
+    } catch (Throwable t) { out.put("accessibility", false); }
+    try {
+      android.os.PowerManager pm = (android.os.PowerManager)c.getSystemService(Context.POWER_SERVICE);
+      out.put("batteryExempt", android.os.Build.VERSION.SDK_INT < 23 || pm.isIgnoringBatteryOptimizations(c.getPackageName()));
+    } catch (Throwable t) { out.put("batteryExempt", false); }
+    out.put("background", appPrefs(c).getBoolean("background_enabled", false));
+    return out;
+  }
+
+  public static void openBatteryOptimizationSettings(Context c) {
+    Intent i;
+    if (android.os.Build.VERSION.SDK_INT >= 23) {
+      i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+          android.net.Uri.parse("package:" + c.getPackageName()));
+    } else {
+      i = new Intent(Settings.ACTION_SETTINGS);
+    }
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    c.startActivity(i);
+  }
+
+  public static void openBackgroundSettings(Context c) {
+    Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.parse("package:" + c.getPackageName()));
+    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    c.startActivity(i);
+  }
+
+  public static boolean startBackgroundMonitor(Context c) {
+    appPrefs(c).edit().putBoolean("background_enabled", true).apply();
+    try {
+      ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
+      Object service = instance("AutomationService");
+      call(service, "reconcile", new Class<?>[]{Context.class}, c.getApplicationContext());
+      return true;
+    } catch (Throwable t) { return false; }
+  }
+
+  public static boolean stopBackgroundMonitor(Context c) {
+    appPrefs(c).edit().putBoolean("background_enabled", false).apply();
+    try {
+      ClientesMbAgent.INSTANCE.pause(c.getApplicationContext());
+      UssdRemoteAgent.INSTANCE.detach("ui-stop");
+      Object service = instance("AutomationService");
+      call(service, "reconcile", new Class<?>[]{Context.class}, c.getApplicationContext());
+      return true;
+    } catch (Throwable t) { return false; }
+  }
+
+  public static List<Map<String, Object>> ussdHistory(Context c) {
+    return UssdStorage.INSTANCE.history(c);
+  }
+
+  public static boolean clearDiagnostics(Context c) {
+    try {
+      UssdStorage.INSTANCE.prefs(c).edit().remove("history").apply();
+      return true;
+    } catch (Throwable t) { return false; }
+  }
+
+  public static Map<String, Object> consultBalance(Context c, int sim) {
+    if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
+    List<UssdStep> steps = new ArrayList<>();
+    steps.add(new UssdStep("7", null));
+    steps.add(new UssdStep("2", null));
+    Map<String, Object> result = UssdSession.INSTANCE.start(c, "*162#", sim - 1, steps, "BALANCE", "manual-balance-" + System.currentTimeMillis(), false);
+    return result;
+  }
+
+  public static Map<String, Object> sendManualTransfer(Context c, int mb, String number, int sim) {
+    ensureDailyCounters(c);
+    if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
+    String n = number == null ? "" : number.replaceAll("\\D", "");
+    if (n.isEmpty()) n = appPrefs(c).getString("fixed_sim" + sim, "");
+    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
+    if (mb < 100 || mb > 10240) throw new IllegalArgumentException("Quantidade deve estar entre 100 e 10240 MB.");
+    if (appPrefs(c).getInt("used_sim" + sim, 0) >= 10) throw new IllegalStateException("Limite diário de 10 transferências atingido no SIM " + sim + ".");
+    if (UssdSession.INSTANCE.active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
+    List<UssdStep> steps = new ArrayList<>();
+    steps.add(new UssdStep("7", null));
+    steps.add(new UssdStep("2", null));
+    steps.add(new UssdStep(String.valueOf(mb), null));
+    steps.add(new UssdStep(n, null));
+    return UssdSession.INSTANCE.start(c, "*162#", sim - 1, steps, "TRANSFER", "manual-transfer-" + System.currentTimeMillis(), true);
+  }
+
 }

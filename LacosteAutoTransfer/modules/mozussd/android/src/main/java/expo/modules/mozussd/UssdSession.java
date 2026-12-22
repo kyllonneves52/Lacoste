@@ -146,6 +146,25 @@ public final class UssdSession {
         if (content != null && !content.isEmpty()) lastContent = content;
         completionTracker.observe(content);
 
+        // Manual MB transfer: validate the operator's real balance before entering the requested amount.
+        if ("TRANSFER".equalsIgnoreCase(transport) && stepIndex == 2 && content != null) {
+            String normalized = content.toLowerCase(java.util.Locale.ROOT);
+            if (normalized.contains("saldo de dados") || normalized.contains("quantos megas")) {
+                int available = extractBalanceMb(content);
+                int requested = -1;
+                try { requested = Integer.parseInt(steps.get(2).getInput().replaceAll("\\D", "")); }
+                catch (Exception ignored) {}
+                if (available < 0) {
+                    finish(State.FAILED, "Não foi possível ler o saldo real de MB apresentado pela operadora. Transferência interrompida.");
+                    return;
+                }
+                if (requested < 0 || available < requested) {
+                    finish(State.FAILED, "Saldo insuficiente. Disponível: " + available + " MB; solicitado: " + requested + " MB.");
+                    return;
+                }
+            }
+        }
+
         if (current.getHasInput() && stepIndex < steps.size()) {
             UssdStep step = steps.get(stepIndex);
             UssdAccessibilityService svc = UssdAccessibilityService.instance;
@@ -191,6 +210,20 @@ public final class UssdSession {
         } else if (stepIndex >= steps.size() && !current.getHasInput()) {
             finish(State.COMPLETED, null);
         }
+    }
+
+    private int extractBalanceMb(String text) {
+        if (text == null) return -1;
+        for (String line : text.split("\\n")) {
+            String low = line.toLowerCase(java.util.Locale.ROOT);
+            if (!low.contains("mb")) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("([0-9][0-9 .]*)\\s*mb", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(low);
+            if (m.find()) {
+                try { return Integer.parseInt(m.group(1).replaceAll("[^0-9]", "")); }
+                catch (Exception ignored) {}
+            }
+        }
+        return -1;
     }
 
     public final synchronized Map<String, Object> cancel() {

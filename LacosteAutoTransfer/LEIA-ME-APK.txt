@@ -1,0 +1,7 @@
+PROJETO ANDROID / APK
+
+Esta é a raiz do projeto Expo/React Native. O package.json e app.config.js ficam nesta pasta.
+O módulo nativo MozUssd está em modules/mozussd.
+O ecrã e a interface estão em app/ e assets/; a comunicação com a API está em src/.
+O workflow de compilação GitHub Actions está em .github/workflows/.
+A API e o bot foram retirados desta pasta e estão nas pastas irmãs 02-API e 03-BOT.

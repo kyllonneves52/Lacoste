@@ -12,13 +12,12 @@ export default {
         'android.permission.RECEIVE_SMS','android.permission.RECEIVE_BOOT_COMPLETED',
         'android.permission.WAKE_LOCK','android.permission.ACCESS_NETWORK_STATE',
         'android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
-        'android.permission.SEND_SMS','android.permission.SYSTEM_ALERT_WINDOW'
+        'android.permission.SEND_SMS','android.permission.SYSTEM_ALERT_WINDOW','android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'
       ]
     },
     plugins: [
       'expo-router',
-      './plugins/withMozUssdAndroid',
-      './plugins/withOriginalHermesBundle'   // força UI original do Hermes em todo prebuild
+      './plugins/withMozUssdAndroid' // mantém os serviços nativos; o novo index é a primeira tela
     ],
     experiments: { typedRoutes: true },
     extra: { router: {} },

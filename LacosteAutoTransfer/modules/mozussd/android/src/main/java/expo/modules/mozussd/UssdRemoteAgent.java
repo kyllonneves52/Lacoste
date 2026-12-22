@@ -7,6 +7,7 @@ import android.os.Looper;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
@@ -19,6 +20,7 @@ public final class UssdRemoteAgent {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicBoolean attached = new AtomicBoolean(false);
     private final AtomicBoolean ticking = new AtomicBoolean(false);
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     private UssdRemoteAgent() {}
 
@@ -81,7 +83,7 @@ public final class UssdRemoteAgent {
     public final void tick(final Context context) {
         if (!attached.get() && !prefs(context).getBoolean("enabled", false)) return;
         if (!ticking.compareAndSet(false, true)) return;
-        Executors.newSingleThreadExecutor().execute(() -> {
+        executor.execute(() -> {
             try {
                 try {
                     if (ClientesMbAgent.INSTANCE.tick(context)) return;

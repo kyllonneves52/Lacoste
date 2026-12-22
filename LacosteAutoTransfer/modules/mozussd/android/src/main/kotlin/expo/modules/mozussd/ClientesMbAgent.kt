@@ -95,18 +95,21 @@ object ClientesMbAgent {
   private fun loadAgentConfig(c: Context): JSONObject? {
     return try {
       val remote = UssdRemoteAgent.INSTANCE.config(c)
-      val pull = remote["pullUrl"] as? String
-      val result = remote["resultUrl"] as? String
-      val key = remote["encryptedKey"] as? String ?: SmsSettings.INSTANCE.raw(c).optString("encryptedKey")
-      if (pull.isNullOrBlank() && result.isNullOrBlank()) {
-        // fallback from local prefs
-        val s = prefs(c).getString("config", null) ?: return null
-        JSONObject(s)
+      val base = (remote["baseUrl"] as? String).orEmpty().trimEnd('/')
+      val id = (remote["deviceId"] as? String).orEmpty().ifBlank { device(c) }
+      val token = (remote["deviceToken"] as? String).orEmpty()
+      if (base.isNotBlank() && token.isNotBlank() && id.isNotBlank()) {
+        JSONObject().put("apiMode", true).put("baseUrl", base).put("deviceId", id)
+          .put("deviceToken", token).put("pullUrl", "$base/devices/$id/pull")
+          .put("resultUrl", "$base/devices/$id/result")
       } else {
-        JSONObject()
-          .put("pullUrl", pull ?: "")
-          .put("resultUrl", result ?: "")
-          .put("encryptedKey", key ?: "")
+        val pull = remote["pullUrl"] as? String
+        val result = remote["resultUrl"] as? String
+        val key = remote["encryptedKey"] as? String ?: SmsSettings.INSTANCE.raw(c).optString("encryptedKey")
+        if (pull.isNullOrBlank() && result.isNullOrBlank()) {
+          val saved = prefs(c).getString("config", null) ?: return null
+          JSONObject(saved)
+        } else JSONObject().put("pullUrl", pull ?: "").put("resultUrl", result ?: "").put("encryptedKey", key ?: "")
       }
     } catch (_: Exception) { null }
   }
@@ -114,6 +117,29 @@ object ClientesMbAgent {
   private fun pullAndStart(c: Context, cfg: JSONObject): Boolean {
     val claimId = device(c)
     val ready = !UssdSession.INSTANCE.active() && !hasWork(c)
+    if (cfg.optBoolean("apiMode")) {
+      if (!ready) return false
+      val resp = requestApi(c, cfg, false, null) ?: return false
+      val job = resp.optJSONObject("job") ?: return false
+      val arr = job.optJSONArray("steps") ?: JSONArray()
+      val work = JSONObject()
+        .put("config", cfg)
+        .put("apiMode", true)
+        .put("jobId", job.optString("jobId"))
+        .put("deviceId", cfg.optString("deviceId", claimId))
+        .put("ussdCode", job.optString("ussdCode"))
+        .put("sim", job.optInt("sim", 1))
+        .put("steps", arr)
+        .put("phase", "TRANSFER_START")
+        .put("startedAt", System.currentTimeMillis())
+        .put("phaseAt", System.currentTimeMillis())
+      if (work.optString("jobId").isBlank() || work.optString("ussdCode").isBlank() || arr.length() == 0) return false
+      prefs(c).edit().putString(WORK, work.toString()).putBoolean("hasWork", true)
+        .putBoolean("running", true).putString("ownerJobId", work.optString("jobId")).apply()
+      note(c, "VENDA AUTO: tarefa ${work.optString("jobId")} reservada")
+      advanceWork(c, cfg, work)
+      return true
+    }
     val resp = request(c, cfg, claimId, null, ready) ?: return false
     if (!resp.optBoolean("encontrado")) return false
     val claim = resp.optString("claim_id")
@@ -142,6 +168,29 @@ object ClientesMbAgent {
 
   private fun advanceWork(c: Context, cfg: JSONObject, work: JSONObject) {
     val phase = work.optString("phase")
+    if (work.optBoolean("apiMode")) {
+      if (phase == "TRANSFER_START" || phase == "TRANSFER_WAIT") {
+        if (UssdSession.INSTANCE.active()) return
+        if (phase == "TRANSFER_START") {
+          val arr = work.optJSONArray("steps") ?: JSONArray()
+          val steps = mutableListOf<UssdStep>()
+          for (i in 0 until arr.length()) {
+            val item = arr.opt(i)
+            if (item is JSONObject) steps.add(UssdStep(item.optString("input", ""), item.optString("expect").takeIf { it.isNotBlank() }))
+            else if (item != null) steps.add(UssdStep(item.toString(), null))
+          }
+          try {
+            UssdSession.INSTANCE.start(c, work.optString("ussdCode"), (work.optInt("sim", 1) - 1).coerceIn(0, 1), steps, "REMOTE", work.optString("jobId"), true)
+            work.put("phase", "TRANSFER_WAIT").put("phaseAt", System.currentTimeMillis())
+            saveWork(c, work)
+          } catch (e: Exception) { note(c, "Remote start USSD: ${e.javaClass.simpleName}") }
+        } else {
+          val state = UssdSession.INSTANCE.snapshot()["state"]?.toString() ?: "UNKNOWN"
+          if (state in listOf("SUCCESS", "COMPLETED", "FAILED", "UNKNOWN", "CANCELLED")) postResult(c, cfg, work)
+        }
+      } else clearWork(c)
+      return
+    }
     when {
       phase == "TRANSFER_START" || phase == "TRANSFER_WAIT" -> {
         if (UssdSession.INSTANCE.active()) return
@@ -195,6 +244,26 @@ object ClientesMbAgent {
 
   private fun postResult(c: Context, cfg: JSONObject, work: JSONObject) {
     val snap = UssdSession.INSTANCE.snapshot()
+    if (work.optBoolean("apiMode")) {
+      val state = when (snap["state"]?.toString()) {
+        "SUCCESS", "COMPLETED" -> "SUCCESS"
+        "FAILED" -> "FAILED"
+        "CANCELLED" -> "CANCELLED"
+        else -> "UNKNOWN"
+      }
+      val payload = JSONObject()
+        .put("jobId", work.optString("jobId"))
+        .put("state", state)
+        .put("simSlot", work.optInt("sim", 1))
+        .put("result", JSONObject(snap as Map<*, *>))
+      if (state == "SUCCESS") {
+        try { MozUssdFacade.recordTransferSuccess(c, work.optInt("sim", 1)) } catch (_: Throwable) {}
+      }
+      val sent = requestApi(c, cfg, true, payload) != null
+      note(c, if (sent) "VENDA AUTO: resultado ${state} enviado" else "VENDA AUTO: falha ao entregar resultado")
+      clearWork(c)
+      return
+    }
     val payload = JSONObject()
       .put("claimId", work.optString("claimId"))
       .put("receiptId", work.optLong("receiptId"))
@@ -220,6 +289,35 @@ object ClientesMbAgent {
 
   private fun device(c: Context): String =
     android.provider.Settings.Secure.getString(c.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "unknown"
+
+  private fun requestApi(c: Context, cfg: JSONObject, result: Boolean, payload: JSONObject?): JSONObject? {
+    var conn: HttpURLConnection? = null
+    return try {
+      val url = cfg.optString(if (result) "resultUrl" else "pullUrl")
+      if (url.isBlank()) return null
+      conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 12000; readTimeout = 15000; instanceFollowRedirects = false; useCaches = false
+        requestMethod = "POST"
+        setRequestProperty("Authorization", "Bearer ${cfg.optString("deviceToken")}")
+        setRequestProperty("X-Device-ID", cfg.optString("deviceId", device(c)))
+        setRequestProperty("X-Android-ID", cfg.optString("deviceId", device(c)))
+        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+      }
+      val body = (payload ?: JSONObject().put("ready", true)).toString().toByteArray(Charsets.UTF_8)
+      conn.doOutput = true; conn.setFixedLengthStreamingMode(body.size)
+      conn.outputStream.use { it.write(body) }
+      val code = conn.responseCode
+      val stream = if (code >= 400) conn.errorStream else conn.inputStream
+      val text = stream?.bufferedReader(Charsets.UTF_8)?.readText() ?: ""
+      val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+      json.put("httpStatus", code)
+      if (code !in 200..299) note(c, "API remota HTTP $code")
+      json
+    } catch (e: Exception) {
+      note(c, "API remota: ${e.javaClass.simpleName}")
+      null
+    } finally { conn?.disconnect() }
+  }
 
   private fun note(c: Context, msg: String) {
     try { SmsSettings.INSTANCE.note(c, msg) } catch (_: Exception) {}

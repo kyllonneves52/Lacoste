@@ -1,38 +1,30 @@
-# LACOSTE AUTO — aplicação Android
+# LACOSTE AUTO
 
-A configuração (nome, package, versão) permanece **LACOSTE AUTO**.
+Configuração (nome/package) mantida. UI visual baseada no layout original do Hermes (Venda Auto).
 
-## UI original (Hermes) — carregamento automático
+## Ecrãs principais (tabs)
+- Painel
+- Operações (USSD, permissões, testes, SMS) — botões ligados ao módulo nativo `MozUssd`
+- Configurações (API, token, automação)
+- Preços
+- Sobre
 
-O plugin `withOriginalHermesBundle` está ativo.
+## Botões ligados a funções reais
+| Botão | Função |
+|-------|--------|
+| CONCEDER PERMISSÕES | `Linking.openSettings` / openAppSettings |
+| ABRIR ACESSIBILIDADE | `Native.openAccessibilitySettings` |
+| EXECUTAR USSD | `Native.startSession` |
+| PROCESSAR FILA SMS | `Native.kickSmsQueue` |
+| GUARDAR CONFIG | AsyncStorage + `Native.configureRemote` + API |
+| TESTAR LIGAÇÃO | `api.health` |
+| DIAGNÓSTICO | `Native.getDiagnostics` |
+| SMS nativo / Automação | rotas `app/sms.tsx` e `app/automation.tsx` |
 
-Em **todo** `npx expo prebuild` e em **todo** build Gradle o ficheiro
-
-```
-assets/index.android.bundle.hermes
-```
-
-é copiado automaticamente para
-
-```
-android/app/src/main/assets/index.android.bundle
-```
-
-Assim a app carrega o layout visual completo original (o da segunda imagem + todos os ecrãs do APK antigo).
-
-### Compilar
-
+## Compilar
 ```bash
-cd LacosteAutoTransfer
 npm install --legacy-peer-deps
 npx expo prebuild --platform android --no-install
 cd android && ./gradlew assembleDebug
 ```
-
-Não é preciso correr scripts extra. O Hermes original é injetado automaticamente.
-
-### Ficheiro Hermes
-
-- Localização: `assets/index.android.bundle.hermes`
-- Contém a UI completa do Venda Auto (botões, temas, ecrãs)
-- Não altera o nome da app nem o package (`com.lacoste.auto`)
+O plugin `withOriginalHermesBundle` continua a tentar injetar o bytecode original em builds nativos.

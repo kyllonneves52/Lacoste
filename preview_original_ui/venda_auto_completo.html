@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Venda Auto — Preview Navegável Completo (Hermes)</title>
+<style>
+  :root {
+    --bg: #000000;
+    --card: #111111;
+    --card2: #1a1a1a;
+    --border: #222222;
+    --text: #ffffff;
+    --muted: #888888;
+    --muted2: #999999;
+    --label: #cccccc;
+    --accent: #e53935;
+    --good: #4caf50;
+    --btn: #1f1f1f;
+    --btn-border: #333333;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    background: #1a1a1a;
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .phone {
+    width: 390px;
+    max-width: 100%;
+    background: var(--bg);
+    min-height: 100vh;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    box-shadow: 0 0 40px rgba(0,0,0,0.8);
+  }
+  /* Status bar */
+  .status-bar {
+    height: 28px;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    font-size: 11px;
+    color: #bbb;
+    flex-shrink: 0;
+  }
+  /* App header */
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px 4px;
+    flex-shrink: 0;
+  }
+  .brand-row { display: flex; align-items: center; gap: 8px; }
+  .logo {
+    width: 28px; height: 28px;
+    position: relative;
+    font-weight: 900; font-size: 22px; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .logo::after {
+    content: "";
+    position: absolute;
+    right: -1px; bottom: 2px;
+    width: 7px; height: 7px;
+    background: var(--accent);
+    border-radius: 50%;
+  }
+  .brand { font-size: 15px; font-weight: 700; letter-spacing: 0.4px; }
+  .version { font-size: 12px; color: var(--muted); }
+  .screen-title {
+    font-size: 26px; font-weight: 800;
+    padding: 6px 16px 10px;
+    flex-shrink: 0;
+  }
+  /* Content area */
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 16px 100px;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Tabs (inner) */
+  .tabs {
+    display: flex;
+    margin: 0 0 14px;
+    background: var(--card2);
+    border-radius: 12px;
+    padding: 4px;
+  }
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px 4px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  .tab.active { background: #2a2a2a; color: #fff; }
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .card-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+  .card-sub { font-size: 13px; color: var(--muted2); margin-bottom: 10px; line-height: 1.45; }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 11px 0;
+  }
+  .row-label { color: var(--label); font-size: 14px; }
+  .row-value { color: var(--muted); font-size: 13px; }
+  .row-value.good { color: var(--good); }
+  .row-value.warn { color: #ff9800; }
+  .divider { height: 1px; background: var(--border); }
+  /* Buttons */
+  .btn {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    padding: 13px;
+    text-align: center;
+    border-radius: 12px;
+    border: 1px solid var(--btn-border);
+    background: var(--btn);
+    color: #fff;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+    transition: 0.12s;
+  }
+  .btn:active { background: #2a2a2a; transform: scale(0.98); }
+  .btn.primary { background: #222; border-color: #444; }
+  .btn.danger { border-color: #662222; color: #ff8a80; }
+  .btn.success { border-color: #226622; color: #a5d6a7; }
+  .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-row .btn { flex: 1; margin-top: 0; }
+  /* Inputs */
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: var(--muted2); margin-bottom: 5px; font-weight: 600; }
+  .field input, .field select, .field textarea {
+    width: 100%;
+    background: #0d0d0d;
+    border: 1px solid #2a2a2a;
+    border-radius: 10px;
+    padding: 11px 12px;
+    color: #fff;
+    font-size: 14px;
+    outline: none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: #555; }
+  /* Lists */
+  .list-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .list-item:last-child { border-bottom: none; }
+  .list-item .icon {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    background: #1a1a1a;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .list-item .info { flex: 1; }
+  .list-item .info .t { font-size: 14px; font-weight: 600; }
+  .list-item .info .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .list-item .arrow { color: var(--muted); font-size: 16px; }
+  /* Badge */
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .badge.red { background: #3d1515; color: #ff8a80; }
+  .badge.green { background: #153d15; color: #a5d6a7; }
+  .badge.gray { background: #2a2a2a; color: #aaa; }
+  /* Bottom nav */
+  .bottom-nav {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    display: flex;
+    background: #0a0a0a;
+    border-top: 1px solid #222;
+    padding: 8px 0 20px;
+    z-index: 50;
+  }
+  .nav-item {
+    flex: 1;
+    text-align: center;
+    color: #666;
+    font-size: 10px;
+    cursor: pointer;
+    padding: 4px 0;
+    transition: 0.15s;
+  }
+  .nav-item.active { color: var(--accent); }
+  .nav-icon { font-size: 18px; display: block; margin-bottom: 2px; }
+  /* Toast */
+  .toast {
+    position: absolute;
+    bottom: 90px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #222;
+    border: 1px solid #444;
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 20px;
+    font-size: 13px;
+    opacity: 0;
+    transition: 0.25s;
+    z-index: 100;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* Modal */
+  .modal-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    z-index: 80;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: #151515;
+    border-radius: 20px 20px 0 0;
+    width: 100%;
+    padding: 20px 18px 40px;
+    max-height: 70%;
+    overflow-y: auto;
+  }
+  .modal h3 { font-size: 18px; margin-bottom: 12px; }
+  .modal p { color: var(--muted2); font-size: 13px; line-height: 1.5; margin-bottom: 14px; }
+  /* Screen switch */
+  .screen { display: none; }
+  .screen.active { display: block; }
+  /* Stats grid */
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    text-align: center;
+  }
+  .stat .num { font-size: 22px; font-weight: 800; }
+  .stat .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  /* Switch */
+  .switch-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+  }
+  .switch {
+    width: 44px; height: 26px;
+    background: #333;
+    border-radius: 13px;
+    position: relative;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .switch.on { background: var(--accent); }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 20px; height: 20px;
+    background: #fff;
+    border-radius: 50%;
+    transition: 0.2s;
+  }
+  .switch.on::after { left: 21px; }
+  /* Empty state */
+  .empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--muted);
+  }
+  .empty .big { font-size: 40px; margin-bottom: 10px; }
+  .empty p { font-size: 13px; line-height: 1.5; }
+  /* Section header */
+  .section-h {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin: 16px 0 8px;
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status-bar">
+    <span id="clock">00:48</span>
+    <span>KB/s · 46%</span>
+  </div>
+
+  <div class="app-header">
+    <div class="brand-row">
+      <div class="logo">V</div>
+      <span class="brand">VENDA AUTO</span>
+    </div>
+    <span class="version">v0.9.1 · 20</span>
+  </div>
+
+  <!-- ========== PAINEL ========== -->
+  <div id="screen-painel" class="screen">
+    <div class="screen-title">Painel</div>
+    <div class="content">
+      <div class="stats">
+        <div class="stat"><div class="num" id="stat-vendas">0</div><div class="lbl">Vendas hoje</div></div>
+        <div class="stat"><div class="num" id="stat-sms">0</div><div class="lbl">SMS enviados</div></div>
+        <div class="stat"><div class="num">—</div><div class="lbl">Saldo SIM</div></div>
+        <div class="stat"><div class="num good" style="color:#4caf50">Online</div><div class="lbl">Estado</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Conta ClientesMB</div>
+        <div class="card-sub">Ligue a sua conta do Painel para receber vendas, avisos e envios automáticos.</div>
+        <div class="row">
+          <span class="row-label">Estado</span>
+          <span class="row-value warn">Não ligado</span>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
+          <span class="row-label">Conta</span>
+          <span class="row-value">—</span>
+        </div>
+        <button class="btn primary" onclick="toast('Abrir login do Painel…')">ENTRAR NO PAINEL</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Atalhos rápidos</div>
+        <div class="list-item" onclick="go('operacoes')">
+          <div class="icon">⇄</div>
+          <div class="info"><div class="t">Operações USSD</div><div class="s">Permissões e testes</div></div>
+          <span class="arrow">›</span>
+        </div>
+        <div class="list-item" onclick="go('config')">
+          <div class="icon">⚙</div>
+          <div class="info"><div class="t">Configurações</div><div class="s">API, SIM, USSD, SMS</div></div>
+          <span class="arrow">›</span>
+        </div>
+        <div class="list-item" onclick="toast('Abrir envio de SMS…')">
+          <div class="icon">💬</div>
+          <div class="info"><div class="t">Envio de SMS</div><div class="s">Fila e histórico</div></div>
+          <span class="arrow">›</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Atividade recente</div>
+        <div class="empty">
+          <div class="big">📋</div>
+          <p>Sem atividade recente.<br>As vendas e SMS aparecem aqui.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== OPERAÇÕES ========== -->
+  <div id="screen-operacoes" class="screen active">
+    <div class="screen-title">Operações</div>
+    <div class="content">
+      <div class="tabs" id="op-tabs">
+        <div class="tab active" data-tab="atividade" onclick="switchOpTab(this)">Atividade</div>
+        <div class="tab" data-tab="historico" onclick="switchOpTab(this)">Histórico</div>
+        <div class="tab" data-tab="sms" onclick="switchOpTab(this)">SMS</div>
+      </div>
+
+      <!-- Sub: Atividade -->
+      <div id="op-atividade">
+        <div class="card">
+          <div class="card-title">Serviço USSD</div>
+          <div class="row">
+            <span class="row-label">Acessibilidade</span>
+            <span class="row-value" id="val-acess">Desligada</span>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <span class="row-label">Chamadas</span>
+            <span class="row-value" id="val-chamadas">Permissão pendente</span>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <span class="row-label">Sessão</span>
+            <span class="row-value good" id="val-sessao">Pronto</span>
+          </div>
+          <button class="btn" onclick="grantPerms()">CONCEDER PERMISSÕES</button>
+          <button class="btn" onclick="openAcess()">ABRIR ACESSIBILIDADE</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Tela de testes separada</div>
+          <p class="card-sub">Configure o código, o SIM e as respostas em Configurações → USSD.</p>
+          <p class="card-sub">O botão abaixo abre outra janela Android, sem campos de edição. Nessa janela, carregue em EXECUTAR TESTE para iniciar o USSD.</p>
+          <button class="btn" onclick="openTest()">ABRIR TELA DE TESTE</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Fluxo rápido</div>
+          <div class="field">
+            <label>Código USSD</label>
+            <input type="text" id="ussd-code" value="*162#" placeholder="*162#">
+          </div>
+          <div class="field">
+            <label>SIM</label>
+            <select id="ussd-sim">
+              <option value="0">SIM 1</option>
+              <option value="1">SIM 2</option>
+            </select>
+          </div>
+          <button class="btn primary" onclick="runUssd()">EXECUTAR USSD</button>
+        </div>
+      </div>
+
+      <!-- Sub: Histórico -->
+      <div id="op-historico" style="display:none">
+        <div class="card">
+          <div class="card-title">Histórico de operações</div>
+          <div class="empty">
+            <div class="big">🕘</div>
+            <p>Ainda não há operações registadas.<br>Os testes e fluxos USSD aparecem aqui.</p>
+          </div>
+        </div>
+        <button class="btn" onclick="toast('Histórico limpo')">LIMPAR HISTÓRICO</button>
+      </div>
+
+      <!-- Sub: SMS -->
+      <div id="op-sms" style="display:none">
+        <div class="card">
+          <div class="card-title">Fila de SMS</div>
+          <div class="row">
+            <span class="row-label">Pendentes</span>
+            <span class="row-value">0</span>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <span class="row-label">Enviados hoje</span>
+            <span class="row-value">0</span>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <span class="row-label">Falhas</span>
+            <span class="row-value">0</span>
+          </div>
+          <button class="btn" onclick="toast('A processar fila SMS…')">PROCESSAR FILA</button>
+          <button class="btn" onclick="toast('Envio pausado')">PAUSAR ENVIO</button>
+        </div>
+        <div class="card">
+          <div class="card-title">SMS nativo</div>
+          <p class="card-sub">Encaminhar SMS recebidos para a API de recibos.</p>
+          <div class="switch-row">
+            <span class="row-label">Encaminhar SMS</span>
+            <div class="switch" id="sw-sms" onclick="toggleSw(this)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== CONFIGURAÇÕES ========== -->
+  <div id="screen-config" class="screen">
+    <div class="screen-title">Configurações</div>
+    <div class="content">
+      <div class="section-h">API e dispositivo</div>
+      <div class="card">
+        <div class="field">
+          <label>URL base da API (HTTPS)</label>
+          <input type="text" id="cfg-api" placeholder="https://api.exemplo.com" value="">
+        </div>
+        <div class="field">
+          <label>ID do dispositivo</label>
+          <input type="text" id="cfg-device" placeholder="Android ID" value="">
+        </div>
+        <div class="field">
+          <label>Token do dispositivo</label>
+          <input type="text" id="cfg-token" placeholder="Token" value="">
+        </div>
+        <button class="btn primary" onclick="saveConfig()">GUARDAR CONFIGURAÇÃO</button>
+        <button class="btn" onclick="toast('A testar ligação…')">TESTAR LIGAÇÃO</button>
+      </div>
+
+      <div class="section-h">USSD</div>
+      <div class="card">
+        <div class="field">
+          <label>Código USSD padrão</label>
+          <input type="text" value="*162#" id="cfg-ussd">
+        </div>
+        <div class="field">
+          <label>SIM preferido</label>
+          <select>
+            <option>SIM 1</option>
+            <option>SIM 2</option>
+            <option>Perguntar sempre</option>
+          </select>
+        </div>
+        <div class="switch-row">
+          <span class="row-label">Automação remota</span>
+          <div class="switch on" id="sw-auto" onclick="toggleSw(this)"></div>
+        </div>
+        <div class="switch-row">
+          <span class="row-label">Acender ecrã em recibo</span>
+          <div class="switch" id="sw-screen" onclick="toggleSw(this)"></div>
+        </div>
+        <button class="btn" onclick="go('operacoes')">IR PARA OPERAÇÕES</button>
+      </div>
+
+      <div class="section-h">SMS e notificações</div>
+      <div class="card">
+        <div class="switch-row">
+          <span class="row-label">Envio automático de SMS</span>
+          <div class="switch" id="sw-autosms" onclick="toggleSw(this)"></div>
+        </div>
+        <div class="switch-row">
+          <span class="row-label">Avisos de voz</span>
+          <div class="switch" id="sw-voice" onclick="toggleSw(this)"></div>
+        </div>
+        <div class="switch-row">
+          <span class="row-label">Som de notificação</span>
+          <div class="switch on" id="sw-sound" onclick="toggleSw(this)"></div>
+        </div>
+        <button class="btn" onclick="toast('Exemplo de aviso de voz reproduzido')">TESTAR AVISO DE VOZ</button>
+      </div>
+
+      <div class="section-h">Avançado</div>
+      <div class="card">
+        <div class="list-item" onclick="toast('Logs copiados')">
+          <div class="icon">📄</div>
+          <div class="info"><div class="t">Ver / copiar logs</div><div class="s">Diagnóstico</div></div>
+          <span class="arrow">›</span>
+        </div>
+        <div class="list-item" onclick="toast('Cache limpa')">
+          <div class="icon">🗑</div>
+          <div class="info"><div class="t">Limpar cache</div><div class="s">Dados temporários</div></div>
+          <span class="arrow">›</span>
+        </div>
+        <div class="list-item" onclick="openModal('modal-reset')">
+          <div class="icon">⚠</div>
+          <div class="info"><div class="t">Repor predefinições</div><div class="s">Apaga configuração local</div></div>
+          <span class="arrow">›</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== PREÇOS ========== -->
+  <div id="screen-precos" class="screen">
+    <div class="screen-title">Preços</div>
+    <div class="content">
+      <div class="card">
+        <div class="card-title">Tabela de preços</div>
+        <p class="card-sub">Os preços são sincronizados com o Painel ClientesMB quando a conta estiver ligada.</p>
+        <div class="empty">
+          <div class="big">🏷</div>
+          <p>Nenhum preço carregado.<br>Ligue a conta no Painel para sincronizar.</p>
+        </div>
+        <button class="btn primary" onclick="toast('A sincronizar preços…')">SINCRONIZAR PREÇOS</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Pacotes comuns</div>
+        <div class="list-item">
+          <div class="icon">📦</div>
+          <div class="info"><div class="t">Diário</div><div class="s">Exemplo de pacote</div></div>
+          <span class="badge gray">— MT</span>
+        </div>
+        <div class="list-item">
+          <div class="icon">📦</div>
+          <div class="info"><div class="t">Semanal</div><div class="s">Exemplo de pacote</div></div>
+          <span class="badge gray">— MT</span>
+        </div>
+        <div class="list-item">
+          <div class="icon">📦</div>
+          <div class="info"><div class="t">Mensal</div><div class="s">Exemplo de pacote</div></div>
+          <span class="badge gray">— MT</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== SOBRE ========== -->
+  <div id="screen-sobre" class="screen">
+    <div class="screen-title">Sobre</div>
+    <div class="content">
+      <div class="card" style="text-align:center;padding:24px">
+        <div class="logo" style="margin:0 auto 12px;font-size:36px;width:48px;height:48px">V</div>
+        <div style="font-size:20px;font-weight:800;margin-bottom:4px">Venda Auto</div>
+        <div style="color:var(--muted);font-size:13px;margin-bottom:12px">v0.9.1 · 20</div>
+        <span class="badge green">Hermes original</span>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <span class="row-label">Package</span>
+          <span class="row-value" style="font-size:11px">com.mozchats.vendaauto33</span>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
+          <span class="row-label">Motor JS</span>
+          <span class="row-value">Hermes v96</span>
+        </div>
+        <div class="divider"></div>
+        <div class="row">
+          <span class="row-label">Módulo nativo</span>
+          <span class="row-value">mozussd</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Funcionalidades</div>
+        <div class="list-item"><div class="icon">⇄</div><div class="info"><div class="t">Automação USSD</div><div class="s">Acessibilidade + passos</div></div></div>
+        <div class="list-item"><div class="icon">💬</div><div class="info"><div class="t">SMS nativo</div><div class="s">Envio e encaminhamento</div></div></div>
+        <div class="list-item"><div class="icon">🔔</div><div class="info"><div class="t">Notificações</div><div class="s">Vendas e troca de cartão</div></div></div>
+        <div class="list-item"><div class="icon">🔗</div><div class="info"><div class="t">Painel ClientesMB</div><div class="s">Conta e sincronização</div></div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Ajuda</div>
+        <button class="btn" onclick="toast('Documentação aberta')">ABRIR DOCUMENTAÇÃO</button>
+        <button class="btn" onclick="toast('A reportar problema…')">REPORTAR PROBLEMA</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom navigation -->
+  <div class="bottom-nav">
+    <div class="nav-item" data-screen="painel" onclick="go('painel')">
+      <span class="nav-icon">▦</span>Painel
+    </div>
+    <div class="nav-item active" data-screen="operacoes" onclick="go('operacoes')">
+      <span class="nav-icon">⇄</span>Operações
+    </div>
+    <div class="nav-item" data-screen="config" onclick="go('config')">
+      <span class="nav-icon">⚙</span>Configurações
+    </div>
+    <div class="nav-item" data-screen="precos" onclick="go('precos')">
+      <span class="nav-icon">🏷</span>Preços
+    </div>
+    <div class="nav-item" data-screen="sobre" onclick="go('sobre')">
+      <span class="nav-icon">ⓘ</span>Sobre
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Modal reset -->
+  <div class="modal-overlay" id="modal-reset">
+    <div class="modal">
+      <h3>Repor predefinições?</h3>
+      <p>Isto apaga a configuração local (API, token, preferências). Não afeta a conta no Painel.</p>
+      <button class="btn danger" onclick="toast('Predefinições repostas');closeModal('modal-reset')">SIM, REPOR</button>
+      <button class="btn" onclick="closeModal('modal-reset')">CANCELAR</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Clock
+  function updateClock() {
+    const d = new Date();
+    document.getElementById('clock').textContent =
+      String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  }
+  updateClock();
+  setInterval(updateClock, 10000);
+
+  // Navigation
+  function go(name) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById('screen-' + name).classList.add('active');
+    document.querySelectorAll('.nav-item').forEach(n => {
+      n.classList.toggle('active', n.dataset.screen === name);
+    });
+    // scroll content to top
+    const c = document.querySelector('#screen-' + name + ' .content');
+    if (c) c.scrollTop = 0;
+  }
+
+  // Operações sub-tabs
+  function switchOpTab(el) {
+    document.querySelectorAll('#op-tabs .tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    const tab = el.dataset.tab;
+    document.getElementById('op-atividade').style.display = tab === 'atividade' ? 'block' : 'none';
+    document.getElementById('op-historico').style.display = tab === 'historico' ? 'block' : 'none';
+    document.getElementById('op-sms').style.display = tab === 'sms' ? 'block' : 'none';
+  }
+
+  // Toast
+  let toastTimer;
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  // Switches
+  function toggleSw(el) {
+    el.classList.toggle('on');
+  }
+
+  // Modal
+  function openModal(id) {
+    document.getElementById(id).classList.add('open');
+  }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  // Actions that simulate original behavior
+  function grantPerms() {
+    document.getElementById('val-chamadas').textContent = 'Concedida';
+    document.getElementById('val-chamadas').className = 'row-value good';
+    toast('Permissões de chamadas atualizadas');
+  }
+  function openAcess() {
+    document.getElementById('val-acess').textContent = 'Ligada';
+    document.getElementById('val-acess').className = 'row-value good';
+    toast('Definições de Acessibilidade (simulado)');
+  }
+  function openTest() {
+    toast('A abrir UssdTestActivity…');
+  }
+  function runUssd() {
+    const code = document.getElementById('ussd-code').value || '*162#';
+    const sim = document.getElementById('ussd-sim').value;
+    document.getElementById('val-sessao').textContent = 'Em execução';
+    document.getElementById('val-sessao').className = 'row-value warn';
+    toast('USSD ' + code + ' no SIM ' + (parseInt(sim)+1));
+    setTimeout(() => {
+      document.getElementById('val-sessao').textContent = 'Pronto';
+      document.getElementById('val-sessao').className = 'row-value good';
+      toast('USSD concluído');
+    }, 2500);
+  }
+  function saveConfig() {
+    toast('Configuração guardada');
+  }
+
+  // Start on Operações (matches the original screenshot)
+  go('operacoes');
+</script>
+</body>
+</html>

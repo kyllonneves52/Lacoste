@@ -192,6 +192,14 @@ input:focus,select:focus{outline:1px solid var(--g);border-color:var(--g)}
           <button class="btn ghost" onclick="consultar(1)">Consultar SIM1</button>
           <button class="btn ghost" onclick="consultar(2)">Consultar SIM2</button>
         </div>
+        <div class="card" style="margin-top:14px">
+          <h3>Transferir crédito</h3>
+          <label>Valor em MT</label><input id="creditValue" type="text" inputmode="decimal" placeholder="Ex: 50"/>
+          <label>SIM para crédito</label><select id="creditSim"><option value="1">SIM 1</option><option value="2">SIM 2</option></select>
+          <label>Número destino</label><input id="creditNumber" type="text" inputmode="tel" placeholder="Ex: 848395225"/>
+          <button id="creditSendBtn" class="btn g" onclick="enviarCreditoManual()">Transferir crédito</button>
+          <div class="small-muted" id="creditStatus" style="margin-top:8px"></div>
+        </div>
       </div>
       <!-- PEDIDOS -->
       <div class="page" id="p-pedidos">
@@ -412,9 +420,21 @@ function copiarBot(){
   copiarTexto(t.replace(/-/g,''));
 }
 
+let manualTransferBusy=false, creditTransferBusy=false;
 async function enviarManual(){
+  if(manualTransferBusy){setOperacaoStatus('Já existe uma transferência manual em curso. Aguarde o resultado.',false);return;}
+  const btn=document.querySelector('#p-painel button[onclick="enviarManual()"]');
   const mb=document.getElementById('mb').value, num=document.getElementById('num').value, sim=Number(document.getElementById('transferSim').value||1);
-  try{ var r=await chamarNativo('sendManualTransfer',mb,num,sim); setOperacaoStatus('Sessão USSD iniciada. Estado: '+(r.state||'RUNNING')+'.',true); }catch(e){ setOperacaoStatus('Falha ao iniciar transferência: '+e.message,false); alert(e.message); }
+  manualTransferBusy=true;if(btn){btn.disabled=true;btn.dataset.oldText=btn.textContent;btn.textContent='A aguardar USSD…';}
+  try{ var r=await chamarNativo('sendManualTransfer',mb,num,sim); setOperacaoStatus('USSD iniciado. Aguardando menu da operadora; nenhum passo é enviado fora da tela esperada.',true); }
+  catch(e){setOperacaoStatus('Falha ao iniciar transferência: '+e.message,false);manualTransferBusy=false;if(btn){btn.disabled=false;btn.textContent=btn.dataset.oldText||'Enviar transferência';}alert(e.message);}
+}
+async function enviarCreditoManual(){
+  if(creditTransferBusy){document.getElementById('creditStatus').textContent='Já existe uma transferência de crédito em curso.';return;}
+  const btn=document.getElementById('creditSendBtn');const value=document.getElementById('creditValue').value;const number=document.getElementById('creditNumber').value;const sim=Number(document.getElementById('creditSim').value||1);
+  creditTransferBusy=true;btn.disabled=true;btn.textContent='A aguardar USSD…';
+  try{const r=await chamarNativo('sendCreditTransfer',value,number,sim);document.getElementById('creditStatus').textContent='USSD iniciado. Aguardando menu de crédito da operadora.';}
+  catch(e){document.getElementById('creditStatus').textContent='Erro: '+e.message;creditTransferBusy=false;btn.disabled=false;btn.textContent='Transferir crédito';alert(e.message);}
 }
 async function consultar(sim){ try{ var r=await chamarNativo('consultBalance',sim); setOperacaoStatus('Consulta USSD iniciada no SIM '+sim+'. Estado: '+(r.state||'RUNNING'),true); }catch(e){setOperacaoStatus('Falha na consulta: '+e.message,false);alert(e.message);} }
 async function nativeCmd(cmd){
@@ -520,6 +540,7 @@ function filtroPed(tipo,btn){
 }
 
 function setSaldos(s1,s2){ var a=document.getElementById('sim1'),b=document.getElementById('sim2'); if(a)a.textContent=(s1||'—')+' MB'; if(b)b.textContent=(s2||'—')+' MB'; }
+function releaseTransferButtons(){manualTransferBusy=false;creditTransferBusy=false;const b=document.querySelector('#p-painel button[onclick=\"enviarManual()\"]');if(b){b.disabled=false;b.textContent=b.dataset.oldText||'Enviar transferência';}const c=document.getElementById('creditSendBtn');if(c){c.disabled=false;c.textContent='Transferir crédito';}}
 function setOperacaoStatus(msg,ok){var e=document.getElementById('cmdStatus');if(e){e.textContent=msg||'';e.style.color=ok?'var(--g)':'var(--red)';}}
 function setLicenca(t,id){ androidIdAtual=id||''; licencaAtual=t||''; document.getElementById('licText').textContent=t||'—'; var lk=document.getElementById('licKeyRow'); if(lk) lk.textContent='LIC: '+(t||'—'); document.getElementById('androidId').textContent='ID: '+(id||'—'); document.getElementById('gestorId').textContent='ID: '+(id||'—'); }
 function setLucros(hoje, serie){

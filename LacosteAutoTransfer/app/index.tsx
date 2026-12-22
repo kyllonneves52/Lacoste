@@ -15,7 +15,7 @@ type BridgeMessage = { id: string; method: string; args?: any[] };
 export default function AppHome() {
   const web = useRef<WebView>(null);
   const sessionTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const sessionMode = useRef<'balance' | 'transfer' | null>(null);
+  const sessionMode = useRef<'balance' | 'transfer' | 'credit' | null>(null);
   const recordedSession = useRef<string>('');
 
   const sendResult = useCallback((id: string, ok: boolean, value: any) => {
@@ -34,7 +34,7 @@ export default function AppHome() {
     return Object.values(result).every(v => v === PermissionsAndroid.RESULTS.GRANTED);
   };
 
-  const watchSession = (mode: 'balance' | 'transfer') => {
+  const watchSession = (mode: 'balance' | 'transfer' | 'credit') => {
     if (sessionTimer.current) clearInterval(sessionTimer.current);
     sessionMode.current = mode;
     const started = Date.now();
@@ -44,9 +44,9 @@ export default function AppHome() {
         const session = status?.session || {};
         if (session.active) {
           if (Date.now() - started > 150000) {
-            if (sessionTimer.current) clearInterval(sessionTimer.current);
-            sessionTimer.current = null;
-            web.current?.injectJavaScript(`setOperacaoStatus('A sessão USSD continua aberta. Verifique o menu da operadora no ecrã.',false); true;`);
+            const warning = 'A sessão USSD continua aberta. Verifique o menu da operadora; a aplicação continua a aguardar o estado final.';
+            if (mode === 'credit') web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify(warning)}; true;`);
+            else if (mode === 'transfer') web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify(warning)},false); true;`);
           }
           return;
         }
@@ -55,6 +55,7 @@ export default function AppHome() {
         if (sessionTimer.current) clearInterval(sessionTimer.current);
         sessionTimer.current = null;
         const content = String(session.lastContent || '');
+        web.current?.injectJavaScript('if(window.releaseTransferButtons) releaseTransferButtons(); true;');
         if (mode === 'balance') {
           const match = content.match(/([0-9][0-9.,]*)\s*(?:MB|MEGAS|MEGABYTES)/i);
           if (match) {
@@ -68,14 +69,17 @@ export default function AppHome() {
         } else {
           if (state === 'SUCCESS' || state === 'COMPLETED') {
             const sim = Number(session.slot || 0) + 1;
-            const key = String(session.finishedAt || session.startedAt || '');
-            if (key && key !== recordedSession.current) {
-              recordedSession.current = key;
-              await requireNative().recordTransferSuccess(sim);
+            if (mode === 'transfer') {
+              const key = String(session.finishedAt || session.startedAt || '');
+              if (key && key !== recordedSession.current) { recordedSession.current = key; await requireNative().recordTransferSuccess(sim); }
+              web.current?.injectJavaScript(`setOperacaoStatus('Operadora confirmou a transferência de MB no SIM ${sim}.',true); true;`);
+            } else {
+              web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify('Operadora confirmou a transferência de crédito no SIM ' + sim + '.')}; true;`);
             }
-            web.current?.injectJavaScript(`setOperacaoStatus('Operadora confirmou a conclusão da transferência no SIM ${sim}.',true); true;`);
           } else {
-            web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify('Transferência não confirmada: ' + (session.error || state))},false); true;`);
+            const message = (mode === 'credit' ? 'Crédito não confirmado: ' : 'Transferência não confirmada: ') + (session.error || state);
+            if (mode === 'credit') web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify(message)}; true;`);
+            else web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify(message)},false); true;`);
           }
         }
         sessionMode.current = null;
@@ -138,6 +142,14 @@ export default function AppHome() {
       case 'resetAllDailyLimits': return native.resetAllDailyLimits();
       case 'setFixedNumber': return native.setFixedNumber(Number(args[0]), String(args[1] || ''));
       case 'setCreditSimPreference': return native.setCreditSimPreference(Number(args[0]));
+      case 'sendCreditTransfer': {
+        const value = String(args[0] || '').trim();
+        const number = String(args[1] || '').replace(/\D/g, '');
+        const sim = Number(args[2] || 1);
+        const result = await native.sendCreditTransfer(value, number, sim);
+        watchSession('credit');
+        return result;
+      }
       case 'sendManualTransfer': {
         const mb = Number(String(args[0] || '').replace(/\D/g, ''));
         const number = String(args[1] || '').replace(/\D/g, '');

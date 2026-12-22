@@ -33,3 +33,11 @@
 - Colocar um pedido de teste na fila, confirmar pull, execução e postback de resultado.
 - Enviar SMS de recebimento de teste, validar referência/valor no servidor e confirmar que SMS de transferência enviada é rejeitado.
 - Confirmar no servidor a aplicação da migration 005 e o registo de lucro após uma tarefa remota concluída.
+
+
+## Correções adicionadas em 22/12/2026
+- Motor USSD com validação do pacote de janela de telefonia, prompt esperado por passo, bloqueio da mesma captura e confirmação OK/Enviar antes de avançar.
+- Trava de sessão antiga: sessão ativa com mais de 120 segundos é marcada como expirada antes de aceitar nova tentativa; sessão recente continua bloqueada.
+- Cartão de transferência de crédito ligado ao bridge nativo, com pré-consulta `*100#` e sequência `*111#` baseada no fluxo do layout de referência.
+- Comando `.stock` adicionado ao bot, API e agente nativo; o agente executa `*109#` e identifica dinamicamente a opção que contém o valor solicitado.
+- Ainda requer validação física dos menus e textos efetivamente apresentados pela operadora.

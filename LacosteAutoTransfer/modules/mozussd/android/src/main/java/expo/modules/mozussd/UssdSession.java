@@ -35,6 +35,13 @@ public final class UssdSession {
     private String error = null;
     private long startedAt = 0L;
     private long finishedAt = 0L;
+    private String lastActionContent = "";
+    private boolean stepInFlight = false;
+    private long lastScreenAt = 0L;
+    private boolean stockMode = false;
+    private int stockTotal = 0, stockCurrent = 0, stockStage = 0;
+    private String stockTarget = "", stockNumber = "";
+    private final List<String> stockResults = new ArrayList<>();
     private final ClientesMbSessionGuard sessionGuard = ClientesMbSessionGuard.INSTANCE;
     private final UssdFlowGate flowGate = UssdFlowGate.INSTANCE;
     private final UssdCompletionTracker completionTracker = UssdCompletionTracker.INSTANCE;
@@ -43,6 +50,16 @@ public final class UssdSession {
 
     public final synchronized boolean active() {
         return state == State.RUNNING || state == State.MENU_DETECTED || state == State.WAITING_CARRIER;
+    }
+
+    /** Clears only a genuinely stale session; never interrupts a live USSD flow. */
+    public final synchronized boolean releaseStale(long maxAgeMs) {
+        if (!active()) return true;
+        if (startedAt > 0L && System.currentTimeMillis() - startedAt > maxAgeMs) {
+            finish(State.FAILED, "Sessão USSD anterior presa/expirada. Foi libertada; pode tentar novamente.");
+            return true;
+        }
+        return false;
     }
 
     public final synchronized void restoreInterrupted(Context app) {
@@ -105,6 +122,11 @@ public final class UssdSession {
         this.jobId = remoteJobId;
         this.requireCarrierFinal = requireCarrierFinal;
         this.lastContent = "";
+        this.lastActionContent = "";
+        this.stepInFlight = false;
+        this.lastScreenAt = 0L;
+        this.stockMode = false;
+        this.stockResults.clear();
         this.error = null;
         this.startedAt = System.currentTimeMillis();
         this.finishedAt = 0L;
@@ -142,75 +164,232 @@ public final class UssdSession {
 
     public final synchronized void onPopup(UssdPopup current) {
         if (!active() || current == null) return;
-        String content = current.getContent();
-        if (content != null && !content.isEmpty()) lastContent = content;
+        String content = current.getContent() == null ? "" : current.getContent().trim();
+        if (content.isEmpty()) return;
+        if (stockMode) { handleStockPopup(current, content); return; }
+        if ("CREDIT_PRECHECK".equalsIgnoreCase(transport)) { handleCreditPrecheck(content); return; }
+        lastContent = content;
+        lastScreenAt = System.currentTimeMillis();
         completionTracker.observe(content);
 
-        // Manual MB transfer: validate the operator's real balance before entering the requested amount.
-        if ("TRANSFER".equalsIgnoreCase(transport) && stepIndex == 2 && content != null) {
+        // Ignore the same accessibility snapshot after an action. A new menu/screen
+        // must arrive before the next value can be entered.
+        if (stepInFlight || content.equals(lastActionContent)) return;
+
+        if ("TRANSFER".equalsIgnoreCase(transport) && stepIndex == 2) {
             String normalized = content.toLowerCase(java.util.Locale.ROOT);
-            if (normalized.contains("saldo de dados") || normalized.contains("quantos megas")) {
+            if (normalized.contains("saldo de dados") || normalized.contains("quantos megas") || normalized.contains("quantidade de mb")) {
                 int available = extractBalanceMb(content);
                 int requested = -1;
-                try { requested = Integer.parseInt(steps.get(2).getInput().replaceAll("\\D", "")); }
-                catch (Exception ignored) {}
-                if (available < 0) {
-                    finish(State.FAILED, "Não foi possível ler o saldo real de MB apresentado pela operadora. Transferência interrompida.");
-                    return;
-                }
-                if (requested < 0 || available < requested) {
-                    finish(State.FAILED, "Saldo insuficiente. Disponível: " + available + " MB; solicitado: " + requested + " MB.");
-                    return;
-                }
+                try { requested = Integer.parseInt(steps.get(2).getInput().replaceAll("\\D", "")); } catch (Exception ignored) {}
+                if (available < 0) { finish(State.FAILED, "Não foi possível ler o saldo real de MB apresentado pela operadora. Nenhum valor foi enviado."); return; }
+                if (requested < 0 || available < requested) { finish(State.FAILED, "Saldo insuficiente. Disponível: " + available + " MB; solicitado: " + requested + " MB."); return; }
             }
         }
 
-        if (current.getHasInput() && stepIndex < steps.size()) {
+        if (stepIndex < steps.size()) {
             UssdStep step = steps.get(stepIndex);
+            String expected = step.getExpect();
+            if (expected != null && !expected.trim().isEmpty() && !matchesAny(content, expected)) {
+                return; // screen is not the expected carrier prompt; never type blindly
+            }
             UssdAccessibilityService svc = UssdAccessibilityService.instance;
-            if (svc != null) {
-                String input = step.getInput();
-                if (input != null && svc.setInputText(input)) {
-                    // try send
+            if (svc == null) return;
+            String input = step.getInput();
+            if (input == null || input.trim().isEmpty()) { finish(State.FAILED, "Passo USSD " + (stepIndex + 1) + " sem valor."); return; }
+            boolean hasInput = current.getHasInput();
+            boolean submitted = false;
+            if (hasInput) {
+                submitted = svc.setInputText(input);
+                if (submitted) {
+                    stepInFlight = true;
+                    final int sentIndex = stepIndex;
                     main.postDelayed(() -> {
-                        UssdAccessibilityService s = UssdAccessibilityService.instance;
-                        if (s != null) {
-                            if (!s.clickByText("Enviar") && !s.clickByText("Send")
-                                    && !s.clickByText("OK") && !s.clickByText("ok")) {
-                                s.clickByText("enviar");
+                        synchronized (UssdSession.this) {
+                            UssdAccessibilityService activeService = UssdAccessibilityService.instance;
+                            boolean ok = activeService != null && activeService.clickByText("Enviar");
+                            if (!ok && activeService != null) ok = activeService.clickByText("Send");
+                            if (!ok && activeService != null) ok = activeService.clickByText("OK");
+                            if (!ok && activeService != null) ok = activeService.clickByText("Ok");
+                            if (!ok && activeService != null) ok = activeService.clickByText("enviar");
+                            if (ok && stepIndex == sentIndex) {
+                                lastActionContent = content;
+                                stepIndex++;
+                                sessionGuard.advance("STEP_" + stepIndex);
+                            } else if (!ok) {
+                                finish(State.FAILED, "O valor foi preenchido, mas não foi possível confirmar com OK/Enviar. Operação interrompida.");
                             }
+                            stepInFlight = false;
                         }
-                    }, 300L);
-                    stepIndex++;
-                    sessionGuard.advance("STEP_" + stepIndex);
+                    }, 180L);
                     return;
                 }
             }
-        }
-
-        // Menu: if steps remain and content looks like menu, send next digit
-        if (stepIndex < steps.size() && flowGate.isMenu(content)) {
-            UssdStep step = steps.get(stepIndex);
-            UssdAccessibilityService svc = UssdAccessibilityService.instance;
-            if (svc != null && step.getInput() != null) {
-                svc.clickByText(step.getInput());
+            // Some operator menus expose clickable option rows instead of an edit box.
+            if (!hasInput && flowGate.isMenu(content) && svc.clickByText(input)) {
+                lastActionContent = content;
                 stepIndex++;
+                sessionGuard.advance("STEP_" + stepIndex);
                 return;
             }
+            return;
         }
 
-        // Carrier final
         CarrierOutcome outcome = UssdCarrierConfirmation.INSTANCE.classify(content);
-        if (outcome == CarrierOutcome.SUCCESS) {
-            finish(State.SUCCESS, null);
-        } else if (outcome == CarrierOutcome.FAILURE) {
-            finish(State.FAILED, content);
-        } else if (requireCarrierFinal) {
-            state = State.WAITING_CARRIER;
-        } else if (stepIndex >= steps.size() && !current.getHasInput()) {
-            finish(State.COMPLETED, null);
+        if (outcome == CarrierOutcome.SUCCESS) finish(State.SUCCESS, null);
+        else if (outcome == CarrierOutcome.FAILURE) finish(State.FAILED, content);
+        else if (requireCarrierFinal) state = State.WAITING_CARRIER;
+        else finish(State.COMPLETED, null);
+    }
+
+    private boolean matchesAny(String content, String expected) {
+        String normalized = content.toLowerCase(java.util.Locale.ROOT);
+        for (String token : expected.toLowerCase(java.util.Locale.ROOT).split("\\|")) {
+            if (!token.trim().isEmpty() && normalized.contains(token.trim())) return true;
+        }
+        return false;
+    }
+
+    public final synchronized Map<String, Object> startCreditTransfer(Context app, String valueMt, String number, int sim) {
+        releaseStale(120000L);
+        if (active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
+        if (app.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) throw new IllegalStateException("Sem permissão para iniciar USSD (CALL_PHONE).");
+        this.currentContext = app.getApplicationContext();
+        this.creditAmount = Double.parseDouble(valueMt.replace(',', '.'));
+        this.creditDestination = number;
+        this.stockMode = false;
+        this.code = "*100#"; this.slot = sim - 1; this.steps = new ArrayList<>(); this.stepIndex = 0;
+        this.transport = "CREDIT_PRECHECK"; this.jobId = "manual-credit-" + System.currentTimeMillis(); this.requireCarrierFinal = false;
+        this.lastContent = ""; this.lastActionContent = ""; this.stepInFlight = false; this.error = null;
+        this.startedAt = System.currentTimeMillis(); this.finishedAt = 0L; this.state = State.RUNNING;
+        completionTracker.reset(); sessionGuard.begin(this.transport, "CREDIT_BALANCE"); persist(app, true);
+        dial(app, "*100#", this.slot);
+        main.postDelayed(this::timeoutIfNeeded, ClientesMbTransferPolicy.STEP_TIMEOUT_MS * 4);
+        return snapshot();
+    }
+
+    private void handleCreditPrecheck(String content) {
+        lastContent = content;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)saldo\\s*:\\s*([0-9]+(?:[.,][0-9]+)?)").matcher(content);
+        if (!m.find()) return;
+        double available;
+        try { available = Double.parseDouble(m.group(1).replace(',', '.')); } catch (Exception e) { finish(State.FAILED, "Não foi possível interpretar o saldo de crédito apresentado pela operadora."); return; }
+        if (available < creditAmount) { finish(State.FAILED, "Saldo de crédito insuficiente: " + available + " MT disponíveis; solicitado " + creditAmount + " MT."); return; }
+        steps = new ArrayList<>();
+        steps.add(new UssdStep("11", "super jackpot|menu principal"));
+        steps.add(new UssdStep("4", "transferir credito|transferir crédito"));
+        steps.add(new UssdStep(String.format(java.util.Locale.US, "%.2f", creditAmount).replaceAll("\\.?0+$", "") + " " + creditDestination, "introduz valor|introduza valor|valor e numero|valor e número"));
+        stepIndex = 0; transport = "CREDIT"; code = "*111#"; lastActionContent = ""; requireCarrierFinal = true;
+        sessionGuard.advance("CREDIT_MENU");
+        UssdAccessibilityService svc = UssdAccessibilityService.instance;
+        if (svc != null) {
+            boolean dismissed = svc.clickByText("OK") || svc.clickByText("Ok") || svc.clickByText("Cancelar") || svc.clickByText("Cancel");
+        }
+        main.postDelayed(() -> { synchronized (UssdSession.this) { if (active() && "CREDIT".equalsIgnoreCase(transport)) dial(currentContext, code, slot); } }, 350L);
+    }
+
+    public final synchronized Map<String, Object> startStock(Context app, int repetitions, String targetValue, String number, int sim) {
+        if (repetitions < 1 || repetitions > 100) throw new IllegalArgumentException("Repetições devem estar entre 1 e 100.");
+        if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2.");
+        String n = number == null ? "" : number.replaceAll("\\D", "");
+        if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido para .stock.");
+        String target = targetValue == null ? "" : targetValue.trim();
+        if (target.isEmpty() || !target.matches("[0-9]{1,8}")) throw new IllegalArgumentException("Valor de procura inválido.");
+        releaseStale(120000L);
+        if (active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
+        if (app.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) throw new IllegalStateException("Sem permissão para iniciar USSD (CALL_PHONE).");
+        this.currentContext = app.getApplicationContext();
+        this.stockMode = true; this.stockTotal = repetitions; this.stockCurrent = 1; this.stockStage = 0;
+        this.stockTarget = target; this.stockNumber = n; this.stockResults.clear();
+        this.code = "*109#"; this.slot = sim - 1; this.steps = new ArrayList<>(); this.stepIndex = 0;
+        this.transport = "STOCK"; this.jobId = "stock-" + System.currentTimeMillis(); this.requireCarrierFinal = true;
+        this.lastContent = ""; this.lastActionContent = ""; this.stepInFlight = false; this.error = null;
+        this.startedAt = System.currentTimeMillis(); this.finishedAt = 0L; this.state = State.RUNNING;
+        completionTracker.reset(); sessionGuard.begin(this.transport, "STOCK_1_DIAL"); persist(app, true);
+        dial(app, this.code, this.slot);
+        armStockAttemptTimeout();
+        main.postDelayed(this::timeoutIfNeeded, ClientesMbTransferPolicy.STEP_TIMEOUT_MS * Math.max(4, repetitions * 4));
+        return snapshot();
+    }
+
+    private void armStockAttemptTimeout() {
+        if (stockAttemptTimeout != null) main.removeCallbacks(stockAttemptTimeout);
+        stockAttemptTimeout = () -> { synchronized (UssdSession.this) { if (stockMode && active()) failStockAttempt("Timeout: a tela USSD esperada não chegou nesta repetição."); } };
+        main.postDelayed(stockAttemptTimeout, 90000L);
+    }
+
+    private void handleStockPopup(UssdPopup popup, String content) {
+        lastContent = content; lastScreenAt = System.currentTimeMillis();
+        if (stepInFlight || content.equals(lastActionContent)) return;
+        UssdAccessibilityService svc = UssdAccessibilityService.instance;
+        if (svc == null) return;
+        if (stockStage == 0) {
+            if (!popup.getHasInput() || !flowGate.isMenu(content)) return;
+            submitStockValue(svc, "3", 1, content);
+            return;
+        }
+        if (stockStage == 1) {
+            if (!flowGate.isMenu(content)) return;
+            java.util.regex.Pattern p = java.util.regex.Pattern.compile("(?im)^\\s*(\\d{1,2})\\s*[.)\\-:]?\\s*[^\\n]*\\b" + java.util.regex.Pattern.quote(stockTarget) + "\\b[^\\n]*$");
+            java.util.regex.Matcher m = p.matcher(content);
+            if (!m.find()) {
+                // The carrier screen arrived, but the requested value was not offered.
+                failStockAttempt("Valor " + stockTarget + " não encontrado no menu recebido.");
+                return;
+            }
+            submitStockValue(svc, m.group(1), 2, content);
+            return;
+        }
+        if (stockStage == 2) { if (popup.getHasInput()) submitStockValue(svc, "2", 3, content); return; }
+        if (stockStage == 3) { if (popup.getHasInput()) submitStockValue(svc, stockNumber, 4, content); return; }
+        if (stockStage == 4) {
+            CarrierOutcome outcome = UssdCarrierConfirmation.INSTANCE.classify(content);
+            if (outcome == CarrierOutcome.SUCCESS) finishStockAttempt(true, "Concluída");
+            else if (outcome == CarrierOutcome.FAILURE) finishStockAttempt(false, content);
         }
     }
+
+    private void submitStockValue(UssdAccessibilityService svc, String value, int nextStage, String screen) {
+        if (!svc.setInputText(value)) return;
+        stepInFlight = true;
+        main.postDelayed(() -> {
+            synchronized (UssdSession.this) {
+                UssdAccessibilityService activeService = UssdAccessibilityService.instance;
+                boolean ok = activeService != null && (activeService.clickByText("Enviar") || activeService.clickByText("Send") || activeService.clickByText("OK") || activeService.clickByText("Ok"));
+                if (!ok) { stepInFlight = false; failStockAttempt("Não foi possível confirmar o valor com OK/Enviar."); return; }
+                lastActionContent = screen; stockStage = nextStage; stepInFlight = false;
+                sessionGuard.advance("STOCK_" + stockStage);
+            }
+        }, 180L);
+    }
+
+    private void failStockAttempt(String reason) { finishStockAttempt(false, reason); }
+
+    private void finishStockAttempt(boolean success, String reason) {
+        if (stockAttemptTimeout != null) main.removeCallbacks(stockAttemptTimeout);
+        stockResults.add("Repetição " + stockCurrent + "/" + stockTotal + ": " + (success ? "OK" : "FALHOU — " + reason));
+        if (stockCurrent >= stockTotal) {
+            stockMode = false;
+            StringBuilder summaryBuilder = new StringBuilder();
+            for (String item : stockResults) { if (summaryBuilder.length() > 0) summaryBuilder.append('\n'); summaryBuilder.append(item); }
+            finish(successCount() > 0 ? State.COMPLETED : State.FAILED, summaryBuilder.toString());
+            return;
+        }
+        stockCurrent++; stockStage = 0; lastActionContent = ""; lastContent = ""; stepInFlight = false;
+        sessionGuard.advance("STOCK_" + stockCurrent + "_DIAL");
+        main.postDelayed(() -> {
+            synchronized (UssdSession.this) {
+                if (!active()) return;
+                try { dial(currentContext, "*109#", slot); armStockAttemptTimeout(); } catch (Exception e) { finishStockAttempt(false, "Falha ao reiniciar *109#: " + e.getMessage()); }
+            }
+        }, 700L);
+    }
+
+    private int successCount() { int count = 0; for (String r : stockResults) if (r.contains(": OK")) count++; return count; }
+    private Context currentContext;
+    private double creditAmount = 0d;
+    private String creditDestination = "";
+    private Runnable stockAttemptTimeout;
 
     private int extractBalanceMb(String text) {
         if (text == null) return -1;
@@ -258,6 +437,7 @@ public final class UssdSession {
         m.put("startedAt", startedAt);
         m.put("finishedAt", finishedAt);
         m.put("active", active());
+        if (stockMode || "STOCK".equalsIgnoreCase(transport)) { m.put("stockCurrent", stockCurrent); m.put("stockTotal", stockTotal); m.put("stockResults", new ArrayList<>(stockResults)); }
         return m;
     }
 

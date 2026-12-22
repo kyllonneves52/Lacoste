@@ -122,8 +122,13 @@ object ClientesMbAgent {
       val resp = requestApi(c, cfg, false, null) ?: return false
       val job = resp.optJSONObject("job") ?: return false
       val arr = job.optJSONArray("steps") ?: JSONArray()
+      val isStock = job.optString("type") == "stock"
       val work = JSONObject()
         .put("config", cfg)
+        .put("type", job.optString("type"))
+        .put("stockRepetitions", job.optInt("repetitions"))
+        .put("stockTarget", job.optString("targetValue"))
+        .put("stockNumber", job.optString("number"))
         .put("apiMode", true)
         .put("jobId", job.optString("jobId"))
         .put("deviceId", cfg.optString("deviceId", claimId))
@@ -133,7 +138,7 @@ object ClientesMbAgent {
         .put("phase", "TRANSFER_START")
         .put("startedAt", System.currentTimeMillis())
         .put("phaseAt", System.currentTimeMillis())
-      if (work.optString("jobId").isBlank() || work.optString("ussdCode").isBlank() || arr.length() == 0) return false
+      if (work.optString("jobId").isBlank() || (!isStock && (work.optString("ussdCode").isBlank() || arr.length() == 0))) return false
       prefs(c).edit().putString(WORK, work.toString()).putBoolean("hasWork", true)
         .putBoolean("running", true).putString("ownerJobId", work.optString("jobId")).apply()
       note(c, "VENDA AUTO: tarefa ${work.optString("jobId")} reservada")
@@ -172,6 +177,13 @@ object ClientesMbAgent {
       if (phase == "TRANSFER_START" || phase == "TRANSFER_WAIT") {
         if (UssdSession.INSTANCE.active()) return
         if (phase == "TRANSFER_START") {
+          if (work.optString("type") == "stock") {
+            try {
+              UssdSession.INSTANCE.startStock(c, work.optInt("stockRepetitions"), work.optString("stockTarget"), work.optString("stockNumber"), work.optInt("sim", 1))
+              work.put("phase", "TRANSFER_WAIT").put("phaseAt", System.currentTimeMillis()); saveWork(c, work)
+            } catch (e: Exception) { note(c, "Stock start: ${e.message}") }
+            return
+          }
           val arr = work.optJSONArray("steps") ?: JSONArray()
           val steps = mutableListOf<UssdStep>()
           for (i in 0 until arr.length()) {
@@ -185,8 +197,15 @@ object ClientesMbAgent {
             saveWork(c, work)
           } catch (e: Exception) { note(c, "Remote start USSD: ${e.javaClass.simpleName}") }
         } else {
-          val state = UssdSession.INSTANCE.snapshot()["state"]?.toString() ?: "UNKNOWN"
+          val snap = UssdSession.INSTANCE.snapshot()
+          val state = snap["state"]?.toString() ?: "UNKNOWN"
           if (state in listOf("SUCCESS", "COMPLETED", "FAILED", "UNKNOWN", "CANCELLED")) postResult(c, cfg, work)
+          else if (work.optString("type") == "stock" && System.currentTimeMillis() - work.optLong("phaseAt") > 5000L) {
+            val progress = JSONObject().put("jobId", work.optString("jobId")).put("state", "RUNNING")
+              .put("simSlot", work.optInt("sim", 1)).put("result", JSONObject(snap as Map<*, *>))
+            requestApi(c, cfg, true, progress)
+            work.put("phaseAt", System.currentTimeMillis()); saveWork(c, work)
+          }
         }
       } else clearWork(c)
       return

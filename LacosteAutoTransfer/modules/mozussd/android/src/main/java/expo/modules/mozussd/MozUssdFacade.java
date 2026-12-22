@@ -382,6 +382,7 @@ public final class MozUssdFacade {
     if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
     if (mb < 100 || mb > 10240) throw new IllegalArgumentException("Quantidade deve estar entre 100 e 10240 MB.");
     if (appPrefs(c).getInt("used_sim" + sim, 0) >= 10) throw new IllegalStateException("Limite diário de 10 transferências atingido no SIM " + sim + ".");
+    UssdSession.INSTANCE.releaseStale(120000L);
     if (UssdSession.INSTANCE.active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
     List<UssdStep> steps = new ArrayList<>();
     steps.add(new UssdStep("7", null));
@@ -390,5 +391,20 @@ public final class MozUssdFacade {
     steps.add(new UssdStep(n, null));
     return UssdSession.INSTANCE.start(c, "*162#", sim - 1, steps, "TRANSFER", "manual-transfer-" + System.currentTimeMillis(), true);
   }
+
+
+  /** Crédito Vodacom: fluxo de menu do layout de referência (*111# -> 11 -> 4 -> valor número). */
+  public static Map<String, Object> sendCreditTransfer(Context c, String valueMt, String number, int sim) {
+    if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
+    String n = number == null ? "" : number.replaceAll("\\D", "");
+    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
+    String value = valueMt == null ? "" : valueMt.trim().replace(',', '.');
+    double amount;
+    try { amount = Double.parseDouble(value); } catch (Exception e) { throw new IllegalArgumentException("Valor de crédito inválido."); }
+    if (!Double.isFinite(amount) || amount <= 0) throw new IllegalArgumentException("O valor de crédito deve ser maior que zero.");
+    if (UssdSession.INSTANCE.active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
+    return UssdSession.INSTANCE.startCreditTransfer(c, value, n, sim);
+  }
+
 
 }

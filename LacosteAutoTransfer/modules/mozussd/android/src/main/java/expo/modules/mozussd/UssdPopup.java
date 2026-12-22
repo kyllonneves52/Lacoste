@@ -8,16 +8,19 @@ public final class UssdPopup {
     private final String content;
     private final boolean hasInput;
     private final boolean busy;
+    private final boolean ussdWindow;
 
     public UssdPopup(String content, boolean hasInput, boolean busy) {
         this.content = content == null ? "" : content;
         this.hasInput = hasInput;
         this.busy = busy;
+        this.ussdWindow = true;
     }
 
     public String getContent() { return content; }
     public boolean getHasInput() { return hasInput; }
     public boolean getBusy() { return busy; }
+    public boolean isUssdWindow() { return ussdWindow; }
     public String getPrompt() { return content; }
 
     public static UssdPopup fromRoot(AccessibilityNodeInfo root) {

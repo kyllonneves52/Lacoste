@@ -73,10 +73,15 @@ public final class UssdAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null) return;
             try {
-                UssdPopup popup = UssdPopup.fromRoot(root);
-                if (popup != null) {
-                    UssdSession.INSTANCE.onPopup(popup);
-                }
+                CharSequence pkg = root.getPackageName();
+                String packageName = pkg == null ? "" : pkg.toString().toLowerCase(java.util.Locale.ROOT);
+                // Android USSD dialogs are hosted by telephony/system UI. Never
+                // inspect or type into an arbitrary app window.
+                boolean telephonyWindow = packageName.contains("phone")
+                    || packageName.contains("telecom")
+                    || packageName.contains("systemui");
+                UssdPopup popup = telephonyWindow ? UssdPopup.fromRoot(root) : null;
+                if (popup != null) UssdSession.INSTANCE.onPopup(popup);
             } finally {
                 root.recycle();
             }
@@ -92,6 +97,9 @@ public final class UssdAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;
         try {
+            CharSequence pkg = root.getPackageName();
+            String packageName = pkg == null ? "" : pkg.toString().toLowerCase(java.util.Locale.ROOT);
+            if (!(packageName.contains("phone") || packageName.contains("telecom") || packageName.contains("systemui"))) return false;
             List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText(text);
             if (nodes == null) return false;
             for (AccessibilityNodeInfo n : nodes) {
@@ -112,6 +120,9 @@ public final class UssdAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;
         try {
+            CharSequence pkg = root.getPackageName();
+            String packageName = pkg == null ? "" : pkg.toString().toLowerCase(java.util.Locale.ROOT);
+            if (!(packageName.contains("phone") || packageName.contains("telecom") || packageName.contains("systemui"))) return false;
             List<AccessibilityNodeInfo> edits = findEditable(root, new ArrayList<>());
             for (AccessibilityNodeInfo n : edits) {
                 android.os.Bundle args = new android.os.Bundle();

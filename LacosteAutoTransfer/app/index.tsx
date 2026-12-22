@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef } from 'react';
-import { BackHandler, PermissionsAndroid, Platform, ToastAndroid } from 'react-native';
+import { BackHandler, PermissionsAndroid, Platform, ToastAndroid, Linking } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { requireNativeModule } from 'expo-modules-core';
 import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api } from '../src/api';
+import { api, API_BASE_URL } from '../src/api';
 import { INDEX_HTML } from '../src/indexHtml';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
@@ -15,7 +15,7 @@ type BridgeMessage = { id: string; method: string; args?: any[] };
 export default function AppHome() {
   const web = useRef<WebView>(null);
   const sessionTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const sessionMode = useRef<'balance' | 'transfer' | 'credit' | null>(null);
+  const sessionMode = useRef<'balance' | 'transfer' | 'credit' | 'stock' | null>(null);
   const recordedSession = useRef<string>('');
 
   const sendResult = useCallback((id: string, ok: boolean, value: any) => {
@@ -34,7 +34,7 @@ export default function AppHome() {
     return Object.values(result).every(v => v === PermissionsAndroid.RESULTS.GRANTED);
   };
 
-  const watchSession = (mode: 'balance' | 'transfer' | 'credit') => {
+  const watchSession = (mode: 'balance' | 'transfer' | 'credit' | 'stock') => {
     if (sessionTimer.current) clearInterval(sessionTimer.current);
     sessionMode.current = mode;
     const started = Date.now();
@@ -43,6 +43,7 @@ export default function AppHome() {
         const status = await requireNative().getStatus();
         const session = status?.session || {};
         if (session.active) {
+          if (mode === 'stock') { const progress='Repetição '+(session.stockCurrent||1)+' de '+(session.stockTotal||'?')+'\n'+(session.stockResults||[]).join('\n')+'\n'+(session.lastContent||''); web.current?.injectJavaScript(`if(window.stockSessionProgress) stockSessionProgress(${JSON.stringify(progress)}); true;`); }
           if (Date.now() - started > 150000) {
             const warning = 'A sessão USSD continua aberta. Verifique o menu da operadora; a aplicação continua a aguardar o estado final.';
             if (mode === 'credit') web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify(warning)}; true;`);
@@ -56,7 +57,10 @@ export default function AppHome() {
         sessionTimer.current = null;
         const content = String(session.lastContent || '');
         web.current?.injectJavaScript('if(window.releaseTransferButtons) releaseTransferButtons(); true;');
-        if (mode === 'balance') {
+        if (mode === 'stock') {
+          const detail = (session.stockResults || []).join('\n') || session.error || session.lastContent || state;
+          web.current?.injectJavaScript(`if(window.stockSessionFinished) stockSessionFinished(${JSON.stringify(detail)},${JSON.stringify(state)}); true;`);
+        } else if (mode === 'balance') {
           const match = content.match(/([0-9][0-9.,]*)\s*(?:MB|MEGAS|MEGABYTES)/i);
           if (match) {
             const balance = match[1].replace(',', '.');
@@ -74,10 +78,10 @@ export default function AppHome() {
               if (key && key !== recordedSession.current) { recordedSession.current = key; await requireNative().recordTransferSuccess(sim); }
               web.current?.injectJavaScript(`setOperacaoStatus('Operadora confirmou a transferência de MB no SIM ${sim}.',true); true;`);
             } else {
-              web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify('Operadora confirmou a transferência de crédito no SIM ' + sim + '.')}; true;`);
+              web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify('Saldo consultado: ')}+${JSON.stringify(session.creditBalance>=0?session.creditBalance+' MT. ':'') }+${JSON.stringify('Operadora confirmou a transferência de crédito no SIM ' + sim + '.')}; true;`);
             }
           } else {
-            const message = (mode === 'credit' ? 'Crédito não confirmado: ' : 'Transferência não confirmada: ') + (session.error || state);
+            const message = (mode === 'credit' ? 'Saldo lido: '+(session.creditBalance>=0?session.creditBalance+' MT. ':'')+'Crédito não confirmado: ' : 'Transferência não confirmada: ') + (session.error || state);
             if (mode === 'credit') web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify(message)}; true;`);
             else web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify(message)},false); true;`);
           }
@@ -96,13 +100,22 @@ export default function AppHome() {
     switch (method) {
       case 'onUiReady': {
         const [base] = await AsyncStorage.multiGet(['api_url']);
+        await AsyncStorage.setItem('api_url', API_BASE_URL);
         const token = await AsyncStorage.getItem('device_token');
-        if (token) { try { await api.heartbeat(); } catch {} }
-        return { ready: true, apiConfigured: !!base[1], deviceId: Application.androidId || '' };
+        const id = Application.androidId || '';
+        if (token && id) {
+          await AsyncStorage.setItem('api_url', API_BASE_URL);
+          try { await api.heartbeat(); } catch {}
+          try { await native.configureRemote(JSON.stringify({ enabled: true, baseUrl: API_BASE_URL, deviceId: id, deviceToken: token, pullUrl: API_BASE_URL + '/devices/' + id + '/pull', resultUrl: API_BASE_URL + '/devices/' + id + '/result', apiMode: true })); await native.startBackgroundMonitor(); } catch {}
+        }
+        return { ready: true, apiConfigured: true, apiBase: API_BASE_URL, deviceId: id };
       }
       case 'getAndroidId': return Application.androidId || '';
-      case 'getApiBase': return (await AsyncStorage.getItem('api_url')) || '';
-      case 'setApiBase': { const base = String(args[0] || '').trim().replace(/\/$/, ''); if (!/^https:\/\//i.test(base)) throw new Error('A API deve usar HTTPS.'); await AsyncStorage.setItem('api_url', base); return true; }
+      case 'health': return api.health();
+      case 'searchReceiptById': return api.searchReceipt(String(args[0]||'').replace(/\s+/g,''));
+      case 'openNotificationSettings': await Linking.openSettings(); return true;
+      case 'getApiBase': return API_BASE_URL;
+      case 'setApiBase': return API_BASE_URL;
       case 'requestBotPairing': {
         const id = Application.androidId || '';
         if (!id) throw new Error('Android ID indisponível.');
@@ -111,11 +124,11 @@ export default function AppHome() {
       }
       case 'activateDevice': {
         const token = String(args[0] || '').trim();
-        const base = String(args[1] || '').trim().replace(/\/$/, '');
-        if (base) await AsyncStorage.setItem('api_url', base);
+        const base = API_BASE_URL;
+        await AsyncStorage.setItem('api_url', API_BASE_URL);
         const status = await api.activateDevice(token);
         const id = Application.androidId || '';
-        const apiBase = base || (await AsyncStorage.getItem('api_url')) || '';
+        const apiBase = API_BASE_URL;
         if (apiBase) {
           await native.configureRemote(JSON.stringify({ enabled: true, baseUrl: apiBase, deviceId: id, deviceToken: token, pullUrl: apiBase + '/devices/' + id + '/pull', resultUrl: apiBase + '/devices/' + id + '/result' }));
           await native.startBackgroundMonitor();
@@ -123,6 +136,7 @@ export default function AppHome() {
         return { ok: true, status, deviceId: id, message: 'Dispositivo autorizado e agente remoto configurado.' };
       }
       case 'getStatus': return native.getStatus();
+      case 'getServiceStatus': return native.getServiceStatus();
       case 'getPermissionStatus': {
         const p = await native.getPermissionStatus();
         const phone = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CALL_PHONE) && await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_PHONE_STATE);
@@ -142,6 +156,7 @@ export default function AppHome() {
       case 'resetAllDailyLimits': return native.resetAllDailyLimits();
       case 'setFixedNumber': return native.setFixedNumber(Number(args[0]), String(args[1] || ''));
       case 'setCreditSimPreference': return native.setCreditSimPreference(Number(args[0]));
+      case 'startStock': { const repetitions=Number(args[0]); const value=String(args[1]||'').trim(); const sim=Number(args[2]||1); const result=await native.startStock(repetitions,value,sim); watchSession('stock'); return result; }
       case 'sendCreditTransfer': {
         const value = String(args[0] || '').trim();
         const number = String(args[1] || '').replace(/\D/g, '');

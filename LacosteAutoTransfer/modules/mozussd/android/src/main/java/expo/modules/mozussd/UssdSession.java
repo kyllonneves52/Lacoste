@@ -166,8 +166,18 @@ public final class UssdSession {
         if (!active() || current == null) return;
         String content = current.getContent() == null ? "" : current.getContent().trim();
         if (content.isEmpty()) return;
+        lastContent = content;
+        lastScreenAt = System.currentTimeMillis();
+        completionTracker.observe(content);
+        // Final carrier dialogs are read first, then dismissed automatically.
+        // This runs before the flow-specific handlers so error/success popups with
+        // only an OK button cannot leave the session locked.
+        if (!current.getHasInput() && isCarrierFinal(content)) {
+            handleCarrierFinal(content, stockMode);
+            return;
+        }
         if (stockMode) { handleStockPopup(current, content); return; }
-        if ("CREDIT_PRECHECK".equalsIgnoreCase(transport)) { handleCreditPrecheck(content); return; }
+        if ("CREDIT_PRECHECK".equalsIgnoreCase(transport)) { handleCreditPrecheck(current, content); return; }
         lastContent = content;
         lastScreenAt = System.currentTimeMillis();
         completionTracker.observe(content);
@@ -268,12 +278,25 @@ public final class UssdSession {
         return snapshot();
     }
 
-    private void handleCreditPrecheck(String content) {
+    private void handleCreditPrecheck(UssdPopup popup, String content) {
         lastContent = content;
+        lastScreenAt = System.currentTimeMillis();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)saldo\\s*:\\s*([0-9]+(?:[.,][0-9]+)?)").matcher(content);
         if (!m.find()) return;
         double available;
         try { available = Double.parseDouble(m.group(1).replace(',', '.')); } catch (Exception e) { finish(State.FAILED, "Não foi possível interpretar o saldo de crédito apresentado pela operadora."); return; }
+        creditBalanceRead = available;
+        // The *100# balance popup may contain an upsell (SoPraTi). Close it
+        // with CANCELAR, never submit/accept its offer. Keep the exact balance.
+        if (popup.getHasInput() || content.toLowerCase(java.util.Locale.ROOT).contains("rejeitar") || content.toLowerCase(java.util.Locale.ROOT).contains("aceitar")) {
+            UssdAccessibilityService svc = UssdAccessibilityService.instance;
+            if (svc == null) return;
+            boolean closed = svc.clickByText("CANCELAR") || svc.clickByText("Cancelar") || svc.clickByText("CANCEL") || svc.clickByText("Cancel");
+            if (!closed) return;
+        } else {
+            UssdAccessibilityService svc = UssdAccessibilityService.instance;
+            if (svc == null || !(svc.clickByText("OK") || svc.clickByText("Ok"))) return;
+        }
         if (available < creditAmount) { finish(State.FAILED, "Saldo de crédito insuficiente: " + available + " MT disponíveis; solicitado " + creditAmount + " MT."); return; }
         steps = new ArrayList<>();
         steps.add(new UssdStep("11", "super jackpot|menu principal"));
@@ -281,35 +304,33 @@ public final class UssdSession {
         steps.add(new UssdStep(String.format(java.util.Locale.US, "%.2f", creditAmount).replaceAll("\\.?0+$", "") + " " + creditDestination, "introduz valor|introduza valor|valor e numero|valor e número"));
         stepIndex = 0; transport = "CREDIT"; code = "*111#"; lastActionContent = ""; requireCarrierFinal = true;
         sessionGuard.advance("CREDIT_MENU");
-        UssdAccessibilityService svc = UssdAccessibilityService.instance;
-        if (svc != null) {
-            boolean dismissed = svc.clickByText("OK") || svc.clickByText("Ok") || svc.clickByText("Cancelar") || svc.clickByText("Cancel");
-        }
         main.postDelayed(() -> { synchronized (UssdSession.this) { if (active() && "CREDIT".equalsIgnoreCase(transport)) dial(currentContext, code, slot); } }, 350L);
     }
 
-    public final synchronized Map<String, Object> startStock(Context app, int repetitions, String targetValue, String number, int sim) {
+    public final synchronized Map<String, Object> startStock(Context app, int repetitions, String targetValue, int sim) {
         if (repetitions < 1 || repetitions > 100) throw new IllegalArgumentException("Repetições devem estar entre 1 e 100.");
         if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2.");
-        String n = number == null ? "" : number.replaceAll("\\D", "");
-        if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido para .stock.");
         String target = targetValue == null ? "" : targetValue.trim();
-        if (target.isEmpty() || !target.matches("[0-9]{1,8}")) throw new IllegalArgumentException("Valor de procura inválido.");
+        if (target.isEmpty() || !target.matches("[0-9]{1,8}")) throw new IllegalArgumentException("Valor de stock inválido.");
         releaseStale(120000L);
         if (active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
         if (app.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) throw new IllegalStateException("Sem permissão para iniciar USSD (CALL_PHONE).");
         this.currentContext = app.getApplicationContext();
         this.stockMode = true; this.stockTotal = repetitions; this.stockCurrent = 1; this.stockStage = 0;
-        this.stockTarget = target; this.stockNumber = n; this.stockResults.clear();
+        this.stockTarget = target; this.stockNumber = ""; this.stockResults.clear();
         this.code = "*109#"; this.slot = sim - 1; this.steps = new ArrayList<>(); this.stepIndex = 0;
         this.transport = "STOCK"; this.jobId = "stock-" + System.currentTimeMillis(); this.requireCarrierFinal = true;
         this.lastContent = ""; this.lastActionContent = ""; this.stepInFlight = false; this.error = null;
         this.startedAt = System.currentTimeMillis(); this.finishedAt = 0L; this.state = State.RUNNING;
         completionTracker.reset(); sessionGuard.begin(this.transport, "STOCK_1_DIAL"); persist(app, true);
-        dial(app, this.code, this.slot);
-        armStockAttemptTimeout();
+        dial(app, this.code, this.slot); armStockAttemptTimeout();
         main.postDelayed(this::timeoutIfNeeded, ClientesMbTransferPolicy.STEP_TIMEOUT_MS * Math.max(4, repetitions * 4));
         return snapshot();
+    }
+
+    /** Backward-compatible remote-agent overload. Destination is deliberately ignored. */
+    public final synchronized Map<String, Object> startStock(Context app, int repetitions, String targetValue, String ignoredNumber, int sim) {
+        return startStock(app, repetitions, targetValue, sim);
     }
 
     private void armStockAttemptTimeout() {
@@ -323,29 +344,20 @@ public final class UssdSession {
         if (stepInFlight || content.equals(lastActionContent)) return;
         UssdAccessibilityService svc = UssdAccessibilityService.instance;
         if (svc == null) return;
-        if (stockStage == 0) {
-            if (!popup.getHasInput() || !flowGate.isMenu(content)) return;
-            submitStockValue(svc, "3", 1, content);
+        // Exact operator sequence after *109#: 2 -> 3 -> 3 -> 2.
+        String[] sequence = new String[] {"2", "3", "3", "2"};
+        if (stockStage >= 0 && stockStage < sequence.length) {
+            if (!popup.getHasInput()) return;
+            submitStockValue(svc, sequence[stockStage], stockStage + 1, content);
             return;
         }
-        if (stockStage == 1) {
-            if (!flowGate.isMenu(content)) return;
-            java.util.regex.Pattern p = java.util.regex.Pattern.compile("(?im)^\\s*(\\d{1,2})\\s*[.)\\-:]?\\s*[^\\n]*\\b" + java.util.regex.Pattern.quote(stockTarget) + "\\b[^\\n]*$");
-            java.util.regex.Matcher m = p.matcher(content);
-            if (!m.find()) {
-                // The carrier screen arrived, but the requested value was not offered.
-                failStockAttempt("Valor " + stockTarget + " não encontrado no menu recebido.");
-                return;
-            }
-            submitStockValue(svc, m.group(1), 2, content);
-            return;
-        }
-        if (stockStage == 2) { if (popup.getHasInput()) submitStockValue(svc, "2", 3, content); return; }
-        if (stockStage == 3) { if (popup.getHasInput()) submitStockValue(svc, stockNumber, 4, content); return; }
         if (stockStage == 4) {
             CarrierOutcome outcome = UssdCarrierConfirmation.INSTANCE.classify(content);
-            if (outcome == CarrierOutcome.SUCCESS) finishStockAttempt(true, "Concluída");
+            if (outcome == CarrierOutcome.SUCCESS) finishStockAttempt(true, content);
             else if (outcome == CarrierOutcome.FAILURE) finishStockAttempt(false, content);
+            else if (!popup.getHasInput() && (svc.clickByText("OK") || svc.clickByText("Ok"))) {
+                finishStockAttempt(!isFailureText(content), content);
+            }
         }
     }
 
@@ -385,9 +397,48 @@ public final class UssdSession {
         }, 700L);
     }
 
+    private boolean isFailureText(String content) {
+        String n = content == null ? "" : content.toLowerCase(java.util.Locale.ROOT);
+        return n.contains("sem sucesso") || n.contains("falhou") || n.contains("falha")
+            || n.contains("erro") || n.contains("insuficiente") || n.contains("inválido")
+            || n.contains("invalido") || n.contains("não podes") || n.contains("nao podes")
+            || n.contains("não permitido") || n.contains("nao permitido");
+    }
+
+    private boolean isCarrierFinal(String content) {
+        CarrierOutcome outcome = UssdCarrierConfirmation.INSTANCE.classify(content);
+        String n = content.toLowerCase(java.util.Locale.ROOT);
+        return outcome == CarrierOutcome.SUCCESS || outcome == CarrierOutcome.FAILURE || isFailureText(content)
+            || n.contains("pedido efectuado") || n.contains("pedido efetuado");
+    }
+
+    private void handleCarrierFinal(String fullMessage, boolean isStock) {
+        lastContent = fullMessage;
+        CarrierOutcome outcome = UssdCarrierConfirmation.INSTANCE.classify(fullMessage);
+        boolean success = outcome == CarrierOutcome.SUCCESS && !isFailureText(fullMessage);
+        UssdAccessibilityService svc = UssdAccessibilityService.instance;
+        if (svc == null) return;
+        // Store full operator text before dismissing. The session snapshot is the
+        // source consumed by the UI and remote agent.
+        error = success ? null : fullMessage;
+        if (stepInFlight) return;
+        stepInFlight = true;
+        main.postDelayed(() -> {
+            synchronized (UssdSession.this) {
+                UssdAccessibilityService activeService = UssdAccessibilityService.instance;
+                boolean closed = activeService != null && (activeService.clickByText("OK") || activeService.clickByText("Ok"));
+                stepInFlight = false;
+                if (!closed) return;
+                if (isStock && stockMode) finishStockAttempt(success, fullMessage);
+                else finish(success ? State.SUCCESS : State.FAILED, success ? null : fullMessage);
+            }
+        }, 180L);
+    }
+
     private int successCount() { int count = 0; for (String r : stockResults) if (r.contains(": OK")) count++; return count; }
     private Context currentContext;
     private double creditAmount = 0d;
+    private double creditBalanceRead = -1d;
     private String creditDestination = "";
     private Runnable stockAttemptTimeout;
 
@@ -413,6 +464,9 @@ public final class UssdSession {
         if (s != null) state = s;
         if (err != null) error = err;
         finishedAt = System.currentTimeMillis();
+        if (stockAttemptTimeout != null) { main.removeCallbacks(stockAttemptTimeout); stockAttemptTimeout = null; }
+        stockMode = false;
+        stepInFlight = false;
         sessionGuard.clear();
         return snapshot();
     }
@@ -436,6 +490,7 @@ public final class UssdSession {
         m.put("error", error);
         m.put("startedAt", startedAt);
         m.put("finishedAt", finishedAt);
+        m.put("creditBalance", creditBalanceRead);
         m.put("active", active());
         if (stockMode || "STOCK".equalsIgnoreCase(transport)) { m.put("stockCurrent", stockCurrent); m.put("stockTotal", stockTotal); m.put("stockResults", new ArrayList<>(stockResults)); }
         return m;

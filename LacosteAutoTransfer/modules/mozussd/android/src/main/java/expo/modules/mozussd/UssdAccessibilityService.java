@@ -100,8 +100,8 @@ public final class UssdAccessibilityService extends AccessibilityService {
             CharSequence pkg = root.getPackageName();
             String packageName = pkg == null ? "" : pkg.toString().toLowerCase(java.util.Locale.ROOT);
             if (!(packageName.contains("phone") || packageName.contains("telecom") || packageName.contains("systemui"))) return false;
-            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText(text);
-            if (nodes == null) return false;
+            List<AccessibilityNodeInfo> nodes = new ArrayList<>();
+            collectMatching(root, text, nodes);
             for (AccessibilityNodeInfo n : nodes) {
                 if (n != null && n.isClickable()) {
                     boolean ok = n.performAction(AccessibilityNodeInfo.ACTION_CLICK);
@@ -137,6 +137,20 @@ public final class UssdAccessibilityService extends AccessibilityService {
             root.recycle();
         }
         return false;
+    }
+
+    private void collectMatching(AccessibilityNodeInfo node, String wanted, List<AccessibilityNodeInfo> out) {
+        if (node == null) return;
+        CharSequence t = node.getText();
+        CharSequence d = node.getContentDescription();
+        String w = wanted == null ? "" : wanted.trim();
+        if (node.isClickable() && ((t != null && t.toString().trim().equalsIgnoreCase(w)) || (d != null && d.toString().trim().equalsIgnoreCase(w)))) {
+            out.add(AccessibilityNodeInfo.obtain(node));
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) { collectMatching(child, wanted, out); child.recycle(); }
+        }
     }
 
     private List<AccessibilityNodeInfo> findEditable(AccessibilityNodeInfo node, List<AccessibilityNodeInfo> out) {

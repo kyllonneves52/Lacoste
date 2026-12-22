@@ -4,7 +4,7 @@ export default {
     orientation: 'portrait', userInterfaceStyle: 'dark', scheme: 'lacosteauto',
     sdkVersion: '54.0.0',
     android: {
-      package: 'com.lacoste.auto', versionCode: 21,
+      package: 'com.lacoste.auto', versionCode: 22, usesCleartextTraffic: true,
       minSdkVersion: 24,
       permissions: [
         'android.permission.CALL_PHONE','android.permission.READ_PHONE_STATE',

@@ -164,8 +164,8 @@ class MozUssdModule : Module() {
       MozUssdFacade.sendCreditTransfer(app(), valueMt, number, sim)
     }
 
-    AsyncFunction("startStock") { repetitions: Int, targetValue: String, number: String, sim: Int ->
-      UssdSession.INSTANCE.startStock(app(), repetitions, targetValue, number, sim)
+    AsyncFunction("startStock") { repetitions: Int, targetValue: String, sim: Int ->
+      UssdSession.INSTANCE.startStock(app(), repetitions, targetValue, sim)
     }
 
     AsyncFunction("setRequireExpectedText") { _: Boolean ->

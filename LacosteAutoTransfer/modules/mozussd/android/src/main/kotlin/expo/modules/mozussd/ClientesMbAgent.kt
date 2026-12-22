@@ -128,7 +128,7 @@ object ClientesMbAgent {
         .put("type", job.optString("type"))
         .put("stockRepetitions", job.optInt("repetitions"))
         .put("stockTarget", job.optString("targetValue"))
-        .put("stockNumber", job.optString("number"))
+        
         .put("apiMode", true)
         .put("jobId", job.optString("jobId"))
         .put("deviceId", cfg.optString("deviceId", claimId))
@@ -179,7 +179,7 @@ object ClientesMbAgent {
         if (phase == "TRANSFER_START") {
           if (work.optString("type") == "stock") {
             try {
-              UssdSession.INSTANCE.startStock(c, work.optInt("stockRepetitions"), work.optString("stockTarget"), work.optString("stockNumber"), work.optInt("sim", 1))
+              UssdSession.INSTANCE.startStock(c, work.optInt("stockRepetitions"), work.optString("stockTarget"), work.optInt("sim", 1))
               work.put("phase", "TRANSFER_WAIT").put("phaseAt", System.currentTimeMillis()); saveWork(c, work)
             } catch (e: Exception) { note(c, "Stock start: ${e.message}") }
             return

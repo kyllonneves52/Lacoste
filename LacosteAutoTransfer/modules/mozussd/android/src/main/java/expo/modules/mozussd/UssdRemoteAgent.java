@@ -99,7 +99,7 @@ public final class UssdRemoteAgent {
             } finally {
                 ticking.set(false);
                 if (attached.get() || prefs(context).getBoolean("enabled", false)) {
-                    main.postDelayed(() -> tick(context), 15000L);
+                    main.postDelayed(() -> tick(context), 5000L);
                 }
             }
         });

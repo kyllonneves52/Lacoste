@@ -3,7 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // Host e IP respondem ambos 200 em /health. Preferimos o host; IP é fallback.
 export const API_BASE_URL = 'http://fi19.bot-hosting.cloud:25544';
 export const API_IP_FALLBACK = 'http://65.21.16.214:25544';
-const API_TIMEOUT_MS = 15000;
+// Timeout por tentativa (cada base). Total máximo ≈ 2 bases × timeout.
+const API_TIMEOUT_MS = 12000;
+const API_TIMEOUT_ACTIVATE_MS = 25000;
 
 let preferredBase: string | null = null;
 
@@ -14,14 +16,19 @@ async function config() {
 }
 
 function networkMessage(error: any, url: string) {
+  const name = String(error?.name || '');
+  const msg = String(error?.message || error || '');
+  if (name === 'AbortError' || /aborted|abort|timeout|esgotado/i.test(msg)) {
+    return `Tempo esgotado ao contactar a API (${url}). A rede está lenta ou o servidor não respondeu a tempo. Tenta de novo.`;
+  }
   const cause = error?.cause || error;
   const detail = cause?.code || cause?.message || error?.message || 'erro de rede desconhecido';
   return `Não foi possível contactar a API (${url}). Detalhe: ${detail}. Confirma internet e se a API está ativa na porta 25544 (HTTP permitido no app).`;
 }
 
-async function fetchOne(url: string, init: RequestInit = {}) {
+async function fetchOne(url: string, init: RequestInit = {}, timeoutMs = API_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (error: any) {
@@ -31,30 +38,53 @@ async function fetchOne(url: string, init: RequestInit = {}) {
   }
 }
 
-async function fetchApi(path: string, init: RequestInit = {}) {
+async function listBases(): Promise<string[]> {
   const bases: string[] = [];
   if (preferredBase) bases.push(preferredBase);
   for (const b of [API_BASE_URL, API_IP_FALLBACK]) {
     if (!bases.includes(b)) bases.push(b);
   }
-  // Também tenta o que estiver guardado
   try {
     const stored = await AsyncStorage.getItem('api_url');
     if (stored && !bases.includes(stored)) bases.unshift(stored);
   } catch {}
+  return bases.map((b) => b.replace(/\/$/, ''));
+}
 
-  let lastError: any = null;
-  for (const base of bases) {
-    try {
-      const r = await fetchOne(base.replace(/\/$/, '') + path, init);
-      preferredBase = base.replace(/\/$/, '');
-      try { await AsyncStorage.setItem('api_url', preferredBase); } catch {}
-      return r;
-    } catch (error) {
-      lastError = error;
+/** Tenta todas as bases em paralelo e fica com a primeira resposta válida. */
+async function fetchApi(path: string, init: RequestInit = {}, timeoutMs = API_TIMEOUT_MS) {
+  const bases = await listBases();
+  const errors: any[] = [];
+
+  const attempt = async (base: string) => {
+    const r = await fetchOne(base + path, init, timeoutMs);
+    preferredBase = base;
+    try { await AsyncStorage.setItem('api_url', base); } catch {}
+    return r;
+  };
+
+  // Race: primeira que responder ganha
+  return await new Promise<Response>(async (resolve, reject) => {
+    let settled = false;
+    let pending = bases.length;
+    if (!pending) return reject(new Error('Nenhum endereço de API configurado.'));
+    for (const base of bases) {
+      attempt(base)
+        .then((r) => {
+          if (!settled) {
+            settled = true;
+            resolve(r);
+          }
+        })
+        .catch((e) => {
+          errors.push(e);
+          pending -= 1;
+          if (!settled && pending <= 0) {
+            reject(errors[errors.length - 1] || new Error('API indisponível nos endereços configurados.'));
+          }
+        });
     }
-  }
-  throw lastError || new Error('API indisponível nos endereços configurados.');
+  });
 }
 
 async function request(path: string, method = 'GET', body?: unknown) {
@@ -112,38 +142,74 @@ export const api = {
     if (!id || id.length < 8) {
       throw new Error('ID Android não encontrado. Abre o ecrã inicial, espera o ID aparecer e tenta Associar de novo.');
     }
+
+    // Token novo substitui o antigo: limpa local antes de activar
+    try {
+      await AsyncStorage.multiRemove(['device_token', 'sms_token']);
+    } catch {}
     await AsyncStorage.multiSet([
       ['device_id', id],
       ['device_token', tok],
       ['api_url', preferredBase || API_BASE_URL],
     ]);
 
-    // Rota dedicada: liga token + Android ID na API (não depende de token_hash prévio no header)
-    const r = await fetchApi('/v1/device/activate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ androidId: id, device_id: id, token: tok }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) {
-      await AsyncStorage.removeItem('device_token');
-      throw new Error(d.message || `Activação recusada (HTTP ${r.status}).`);
+    // Rota pública: não depende do token antigo no header
+    let lastErr: any = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetchApi('/v1/device/activate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ androidId: id, device_id: id, token: tok }),
+        }, API_TIMEOUT_ACTIVATE_MS);
+        const d = await r.json().catch(() => ({} as any));
+        if (!r.ok || d.ok === false) {
+          // Token errado: limpa e propaga
+          await AsyncStorage.removeItem('device_token');
+          throw new Error(d.message || `Activação recusada (HTTP ${r.status}).`);
+        }
+        // Garante token novo gravado
+        await AsyncStorage.multiSet([
+          ['device_id', id],
+          ['device_token', tok],
+          ['api_url', preferredBase || API_BASE_URL],
+        ]);
+        return {
+          ok: true,
+          deviceId: d.deviceId || id,
+          status: d.status || 'online',
+          expiresAt: d.expiresAt,
+          groupId: d.groupId,
+          message: d.message || 'Dispositivo activado e ligado ao servidor.',
+        };
+      } catch (e: any) {
+        lastErr = e;
+        const msg = String(e?.message || e);
+        // Não repetir se for token inválido / expirado
+        if (/inválido|nao ligado|não ligado|expirado|recusada|obrigatório/i.test(msg)) throw e;
+        if (attempt < 3) {
+          await new Promise((r) => setTimeout(r, 800 * attempt));
+          continue;
+        }
+      }
     }
-    return {
-      ok: true,
-      deviceId: d.deviceId || id,
-      status: d.status || 'online',
-      expiresAt: d.expiresAt,
-      groupId: d.groupId,
-      message: d.message || 'Dispositivo activado e ligado ao servidor.',
-    };
+    throw lastErr || new Error('Falha ao activar dispositivo após várias tentativas.');
   },
 
   health: async () => {
-    const r = await fetchApi('/health', { method: 'GET', headers: { Accept: 'application/json' } });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || d.ok === false) throw new Error(d.message || `API respondeu HTTP ${r.status}`);
-    return { ...d, base: preferredBase || API_BASE_URL };
+    let lastErr: any = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetchApi('/health', { method: 'GET', headers: { Accept: 'application/json' } }, API_TIMEOUT_MS);
+        const d = await r.json().catch(() => ({} as any));
+        if (!r.ok || d.ok === false) throw new Error(d.message || `API respondeu HTTP ${r.status}`);
+        return { ...d, base: preferredBase || API_BASE_URL };
+      } catch (e: any) {
+        lastErr = e;
+        if (attempt < 3) await new Promise((r) => setTimeout(r, 600 * attempt));
+      }
+    }
+    throw lastErr || new Error('API indisponível.');
   },
 
   saveDeviceConfig: async (id: string, token: string, _base?: string) => {

@@ -154,10 +154,13 @@ export default function AppHome() {
         if (!token) throw new Error('Cole o token enviado pelo bot.');
         const id = await readAndroidId();
         if (!id) throw new Error('ID Android não encontrado. Fecha e abre a app, ou reinicia o telefone, e tenta de novo.');
+        // Token novo substitui o antigo localmente antes de qualquer chamada
+        try { await AsyncStorage.multiRemove(['device_token', 'sms_token']); } catch {}
         await AsyncStorage.multiSet([['device_id', id], ['api_url', API_BASE_URL]]);
-        // enroll sem token (registo público)
-        try { await api.enrollDevice(id); } catch (_) {}
+        // enroll em paralelo sem bloquear a activação (não pode impedir token novo)
+        const enrollP = api.enrollDevice(id).catch(() => null);
         const status = await api.activateDevice(token, id);
+        try { await enrollP; } catch {}
         const apiBase = (api as any).getPreferredBase ? (api as any).getPreferredBase() : API_BASE_URL;
         try {
           await native.configureRemote(JSON.stringify({

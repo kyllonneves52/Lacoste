@@ -28,6 +28,18 @@ export default function AppHome() {
     return Native;
   };
 
+  // O Android ID é obtido diretamente de Settings.Secure pelo módulo nativo,
+  // tal como no layout.zip (ApiClient.obterAndroidId). O valor do Expo fica
+  // apenas como fallback para ambientes de desenvolvimento.
+  const readAndroidId = async (): Promise<string> => {
+    try {
+      const value = await requireNative().getAndroidId();
+      const id = String(value || '').trim();
+      if (id) return id;
+    } catch {}
+    return String(Application.androidId || '').trim();
+  };
+
   const requestPermissions = async (permissions: string[]) => {
     if (Platform.OS !== 'android') throw new Error('Esta permissão só está disponível no Android.');
     const result = await PermissionsAndroid.requestMultiple(permissions as any);
@@ -102,7 +114,7 @@ export default function AppHome() {
         const [base] = await AsyncStorage.multiGet(['api_url']);
         await AsyncStorage.setItem('api_url', API_BASE_URL);
         const token = await AsyncStorage.getItem('device_token');
-        const id = Application.androidId || '';
+        const id = await readAndroidId();
         if (token && id) {
           await AsyncStorage.setItem('api_url', API_BASE_URL);
           try { await api.heartbeat(); } catch {}
@@ -110,14 +122,14 @@ export default function AppHome() {
         }
         return { ready: true, apiConfigured: true, apiBase: API_BASE_URL, deviceId: id };
       }
-      case 'getAndroidId': return Application.androidId || '';
+      case 'getAndroidId': return await readAndroidId();
       case 'health': return api.health();
       case 'searchReceiptById': return api.searchReceipt(String(args[0]||'').replace(/\s+/g,''));
       case 'openNotificationSettings': await Linking.openSettings(); return true;
       case 'getApiBase': return API_BASE_URL;
       case 'setApiBase': return API_BASE_URL;
       case 'requestBotPairing': {
-        const id = Application.androidId || '';
+        const id = await readAndroidId();
         if (!id) throw new Error('Android ID indisponível.');
         const enrolled = await api.enrollDevice(id);
         return { deviceId: id, message: 'ID registado. No grupo WhatsApp, um gestor deve executar: .associardispositivo ' + id + ' 7. Depois cole o token enviado pelo bot na página Licença.' , status: enrolled.status };
@@ -127,7 +139,7 @@ export default function AppHome() {
         const base = API_BASE_URL;
         await AsyncStorage.setItem('api_url', API_BASE_URL);
         const status = await api.activateDevice(token);
-        const id = Application.androidId || '';
+        const id = await readAndroidId();
         const apiBase = API_BASE_URL;
         if (apiBase) {
           await native.configureRemote(JSON.stringify({ enabled: true, baseUrl: apiBase, deviceId: id, deviceToken: token, pullUrl: apiBase + '/devices/' + id + '/pull', resultUrl: apiBase + '/devices/' + id + '/result' }));

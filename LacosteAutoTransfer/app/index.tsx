@@ -32,12 +32,25 @@ export default function AppHome() {
   // tal como no layout.zip (ApiClient.obterAndroidId). O valor do Expo fica
   // apenas como fallback para ambientes de desenvolvimento.
   const readAndroidId = async (): Promise<string> => {
+    const candidates: string[] = [];
     try {
       const value = await requireNative().getAndroidId();
       const id = String(value || '').trim();
-      if (id) return id;
+      if (id) candidates.push(id);
     } catch {}
-    return String(Application.androidId || '').trim();
+    try {
+      const expoId = String(Application.androidId || '').trim();
+      if (expoId) candidates.push(expoId);
+    } catch {}
+    try {
+      const stored = String((await AsyncStorage.getItem('device_id')) || '').trim();
+      if (stored) candidates.push(stored);
+    } catch {}
+    const id = candidates.find(x => x.length >= 8) || '';
+    if (id) {
+      try { await AsyncStorage.setItem('device_id', id); } catch {}
+    }
+    return id;
   };
 
   const requestPermissions = async (permissions: string[]) => {
@@ -113,6 +126,8 @@ export default function AppHome() {
       case 'onUiReady': {
         const [base] = await AsyncStorage.multiGet(['api_url']);
         await AsyncStorage.setItem('api_url', API_BASE_URL);
+        const idBoot = await readAndroidId();
+        if (idBoot) await AsyncStorage.setItem('device_id', idBoot);
         const token = await AsyncStorage.getItem('device_token');
         const id = await readAndroidId();
         if (token && id) {
@@ -136,16 +151,29 @@ export default function AppHome() {
       }
       case 'activateDevice': {
         const token = String(args[0] || '').trim();
-        const base = API_BASE_URL;
-        await AsyncStorage.setItem('api_url', API_BASE_URL);
-        const status = await api.activateDevice(token);
+        if (!token) throw new Error('Cole o token enviado pelo bot.');
         const id = await readAndroidId();
-        const apiBase = API_BASE_URL;
-        if (apiBase) {
-          await native.configureRemote(JSON.stringify({ enabled: true, baseUrl: apiBase, deviceId: id, deviceToken: token, pullUrl: apiBase + '/devices/' + id + '/pull', resultUrl: apiBase + '/devices/' + id + '/result' }));
+        if (!id) throw new Error('ID Android não encontrado. Fecha e abre a app, ou reinicia o telefone, e tenta de novo.');
+        await AsyncStorage.multiSet([['device_id', id], ['api_url', API_BASE_URL]]);
+        // enroll sem token (registo público)
+        try { await api.enrollDevice(id); } catch (_) {}
+        const status = await api.activateDevice(token, id);
+        const apiBase = (api as any).getPreferredBase ? (api as any).getPreferredBase() : API_BASE_URL;
+        try {
+          await native.configureRemote(JSON.stringify({
+            enabled: true,
+            baseUrl: apiBase,
+            deviceId: id,
+            deviceToken: token,
+            pullUrl: apiBase + '/devices/' + id + '/pull',
+            resultUrl: apiBase + '/devices/' + id + '/result',
+            apiMode: true,
+          }));
           await native.startBackgroundMonitor();
+        } catch (e: any) {
+          console.log('configureRemote', e?.message || e);
         }
-        return { ok: true, status, deviceId: id, message: 'Dispositivo autorizado e agente remoto configurado.' };
+        return { ok: true, status, deviceId: id, message: status?.message || 'Dispositivo autorizado e agente remoto configurado.', apiBase };
       }
       case 'getStatus': return native.getStatus();
       case 'getServiceStatus': return native.getServiceStatus();

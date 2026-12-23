@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+  <base-config cleartextTrafficPermitted="true">
+    <trust-anchors>
+      <certificates src="system" />
+    </trust-anchors>
+  </base-config>
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="true">fi19.bot-hosting.cloud</domain>
+    <domain includeSubdomains="true">65.21.16.214</domain>
+    <domain includeSubdomains="true">bot-hosting.cloud</domain>
+  </domain-config>
+</network-security-config>

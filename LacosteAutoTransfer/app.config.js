@@ -1,10 +1,10 @@
 export default {
   expo: {
-    name: 'LACOSTE AUTO', slug: 'lacoste-auto', version: '0.9.2',
+    name: 'LACOSTE AUTO', slug: 'lacoste-auto', version: '0.9.3',
     orientation: 'portrait', userInterfaceStyle: 'dark', scheme: 'lacosteauto',
     sdkVersion: '54.0.0',
     android: {
-      package: 'com.lacoste.auto', versionCode: 22, usesCleartextTraffic: true,
+      package: 'com.lacoste.auto', versionCode: 23, usesCleartextTraffic: true,
       minSdkVersion: 24,
       permissions: [
         'android.permission.CALL_PHONE','android.permission.READ_PHONE_STATE',

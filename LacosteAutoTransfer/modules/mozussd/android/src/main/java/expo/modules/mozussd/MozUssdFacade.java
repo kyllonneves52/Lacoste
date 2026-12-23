@@ -238,8 +238,24 @@ public final class MozUssdFacade {
   }
 
   public static String androidId(Context c) {
-    String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
-    return id == null ? "" : id;
+    try {
+      String id = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ANDROID_ID);
+      if (id != null && id.trim().length() >= 8) return id.trim();
+    } catch (Throwable ignored) {}
+    try {
+      String id2 = android.provider.Settings.Secure.getString(c.getApplicationContext().getContentResolver(), "android_id");
+      if (id2 != null && id2.trim().length() >= 8) return id2.trim();
+    } catch (Throwable ignored) {}
+    try {
+      // Fallback estável por instalação (não muda entre aberturas da mesma instalação)
+      android.content.SharedPreferences p = appPrefs(c);
+      String cached = p.getString("cached_android_id", "");
+      if (cached != null && cached.trim().length() >= 8) return cached.trim();
+      String gen = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+      p.edit().putString("cached_android_id", gen).apply();
+      return gen;
+    } catch (Throwable ignored) {}
+    return "";
   }
 
   public static boolean setFixedNumber(Context c, int sim, String raw) {

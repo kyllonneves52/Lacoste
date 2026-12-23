@@ -118,46 +118,25 @@ export const api = {
       ['api_url', preferredBase || API_BASE_URL],
     ]);
 
-    // Confirma autorização: heartbeat com o token
-    try {
-      const r = await fetchApi('/v1/device/heartbeat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${tok}`,
-          'X-Device-ID': id,
-          'X-Android-ID': id,
-        },
-        body: JSON.stringify({ device_id: id }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        // fallback: license status
-        const st = await fetchApi('/v1/device/license/status?device_id=' + encodeURIComponent(id), {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${tok}`,
-            'X-Device-ID': id,
-            'X-Android-ID': id,
-          },
-        });
-        const sd = await st.json().catch(() => ({}));
-        if (!st.ok) {
-          await AsyncStorage.removeItem('device_token');
-          throw new Error(d.message || sd.message || `Token rejeitado (HTTP ${r.status}). Volta a associar no bot.`);
-        }
-        return { ok: true, deviceId: id, license: sd, message: 'Token guardado. Licença verificada.' };
-      }
-      return { ok: true, deviceId: id, heartbeat: d, message: 'Dispositivo autorizado e ligado ao servidor.' };
-    } catch (e: any) {
-      // Mantém token se a falha for só de rede — evita apagar token válido offline
-      const msg = String(e?.message || e);
-      if (/Não foi possível contactar|Network request|API indisponível/i.test(msg)) {
-        return { ok: true, deviceId: id, offline: true, message: 'Token guardado localmente. Sem ligação à API agora; tenta de novo quando a rede responder.' };
-      }
+    // Rota dedicada: liga token + Android ID na API (não depende de token_hash prévio no header)
+    const r = await fetchApi('/v1/device/activate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ androidId: id, device_id: id, token: tok }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) {
       await AsyncStorage.removeItem('device_token');
-      throw e;
+      throw new Error(d.message || `Activação recusada (HTTP ${r.status}).`);
     }
+    return {
+      ok: true,
+      deviceId: d.deviceId || id,
+      status: d.status || 'online',
+      expiresAt: d.expiresAt,
+      groupId: d.groupId,
+      message: d.message || 'Dispositivo activado e ligado ao servidor.',
+    };
   },
 
   health: async () => {

@@ -1,0 +1,13 @@
+ATUALIZAÇÃO CORRIGIDA DA API
+
+Foram adicionadas:
+- /api/bot/pedidos/fila
+- /api/bot/pedido/cancelar
+- criação de pedidos divididos acima de 10240MB
+- migração do banco para parent_order_id, part_number, total_parts e cancelled_at
+
+INSTALAÇÃO:
+1) Faça backup do projeto atual.
+2) Extraia este ZIP por cima da pasta lacoste_site, aceitando substituir arquivos.
+3) vercel --prod
+4) Execute POST /api/setup com a senha admin para aplicar as colunas/tabelas novas.

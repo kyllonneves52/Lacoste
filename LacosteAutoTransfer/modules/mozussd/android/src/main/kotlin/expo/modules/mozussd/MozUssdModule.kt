@@ -47,6 +47,15 @@ class MozUssdModule : Module() {
       MozUssdFacade.configureRemote(app(), raw)
     }
 
+    AsyncFunction("syncFcm") {
+      try {
+        expo.modules.mozussd.LacostePushService.sync(app())
+        mapOf("ok" to true, "started" to true)
+      } catch (t: Throwable) {
+        mapOf("ok" to false, "error" to (t.message ?: t.javaClass.simpleName))
+      }
+    }
+
     AsyncFunction("getSmsConfig") {
       MozUssdFacade.smsConfig(app())
     }

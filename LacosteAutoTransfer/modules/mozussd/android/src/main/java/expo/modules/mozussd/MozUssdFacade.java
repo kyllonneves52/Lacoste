@@ -19,11 +19,21 @@ public final class MozUssdFacade {
   private static Object instance(String simpleName) {
     try {
       Class<?> c = Class.forName("expo.modules.mozussd." + simpleName);
-      Field f = c.getField("INSTANCE");
+      Field f;
+      try {
+        f = c.getField("INSTANCE");
+      } catch (NoSuchFieldException nf) {
+        f = c.getDeclaredField("INSTANCE");
+        f.setAccessible(true);
+      }
       return f.get(null);
     } catch (Exception e) {
-      throw new RuntimeException(e);
+      throw new RuntimeException("Classe nativa em falta: expo.modules.mozussd." + simpleName + " — " + e.getClass().getSimpleName() + ": " + e.getMessage(), e);
     }
+  }
+
+  private static Object instanceOrNull(String simpleName) {
+    try { return instance(simpleName); } catch (Throwable t) { return null; }
   }
 
   private static Object call(Object target, String method, Class<?>[] types, Object... args) {
@@ -103,7 +113,25 @@ public final class MozUssdFacade {
   @SuppressWarnings("unchecked")
   public static Map<String, Object> configureRemote(Context c, String raw) {
     try {
-      Object value = call(instance("UssdRemoteAgent"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, new JSONObject(raw == null ? "{}" : raw));
+      JSONObject cfg = new JSONObject(raw == null ? "{}" : raw);
+      Object value = call(instance("UssdRemoteAgent"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, cfg);
+      // Guarda credenciais para o FCM registar o token na API
+      try {
+        android.content.SharedPreferences.Editor ed = c.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE).edit();
+        if (cfg.has("baseUrl")) ed.putString("baseUrl", cfg.optString("baseUrl"));
+        if (cfg.has("deviceId")) ed.putString("deviceId", cfg.optString("deviceId"));
+        if (cfg.has("deviceToken")) ed.putString("deviceToken", cfg.optString("deviceToken"));
+        if (cfg.has("pullUrl")) ed.putString("pullUrl", cfg.optString("pullUrl"));
+        if (cfg.has("resultUrl")) ed.putString("resultUrl", cfg.optString("resultUrl"));
+        ed.putBoolean("enabled", cfg.optBoolean("enabled", true));
+        ed.apply();
+        // Token FCM pendente (obtido antes de activate)
+        String pending = c.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE).getString("pendingFcmToken", "");
+        if (pending != null && pending.length() > 10) {
+          LacostePushService.registerToken(c, pending);
+        }
+        LacostePushService.sync(c);
+      } catch (Throwable ignored) {}
       if (value instanceof Map) return (Map<String, Object>) value;
       return remoteConfig(c);
     } catch (Exception e) {
@@ -112,26 +140,57 @@ public final class MozUssdFacade {
   }
 
   public static Map<String, Object> smsConfig(Context c) {
+    Object settings = instanceOrNull("SmsSettings");
+    if (settings != null) {
+      try {
+        Object value = call(settings, "view", new Class<?>[]{Context.class}, c);
+        if (value instanceof JSONObject) return jsonToMap((JSONObject) value);
+        if (value instanceof Map) {
+          @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) value;
+          return map;
+        }
+      } catch (Throwable ignored) {}
+    }
     try {
-      Object value = call(instance("SmsSettings"), "view", new Class<?>[]{Context.class}, c);
-      if (value instanceof JSONObject) return jsonToMap((JSONObject) value);
-      if (value instanceof Map) {
-        @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) value;
-        return map;
-      }
+      android.content.SharedPreferences prefs = c.getApplicationContext().getSharedPreferences("sms_settings", Context.MODE_PRIVATE);
+      return jsonToMap(new JSONObject(prefs.getString("config", "{}")));
     } catch (Throwable ignored) {}
     return new HashMap<>();
   }
 
   public static Map<String, Object> configureSms(Context c, String raw) {
-    try {
-      Object value = call(instance("SmsSettings"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, new JSONObject(raw == null ? "{}" : raw));
-      if (value instanceof JSONObject) return jsonToMap((JSONObject) value);
-      if (value instanceof Map) {
-        @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) value;
-        return map;
+    JSONObject input;
+    try { input = new JSONObject(raw == null ? "{}" : raw); } catch (Exception e) { input = new JSONObject(); }
+    // Preferência: SmsSettings nativo
+    Object settings = instanceOrNull("SmsSettings");
+    if (settings != null) {
+      try {
+        Object value = call(settings, "configure", new Class<?>[]{Context.class, JSONObject.class}, c, input);
+        if (value instanceof JSONObject) return jsonToMap((JSONObject) value);
+        if (value instanceof Map) {
+          @SuppressWarnings("unchecked") Map<String, Object> map = (Map<String, Object>) value;
+          return map;
+        }
+      } catch (Throwable t) {
+        // fallback abaixo
       }
-      return smsConfig(c);
+    }
+    // Fallback local: guarda em SharedPreferences sem depender da classe SmsSettings
+    try {
+      android.content.SharedPreferences prefs = c.getApplicationContext().getSharedPreferences("sms_settings", Context.MODE_PRIVATE);
+      JSONObject cur;
+      try { cur = new JSONObject(prefs.getString("config", "{}")); } catch (Exception e) { cur = new JSONObject(); }
+      java.util.Iterator<String> it = input.keys();
+      while (it.hasNext()) {
+        String k = it.next();
+        cur.put(k, input.get(k));
+      }
+      prefs.edit().putString("config", cur.toString()).apply();
+      try {
+        Object fwd = instanceOrNull("SmsForwarder");
+        if (fwd != null) call(fwd, "kick", new Class<?>[]{Context.class, String.class}, c, null);
+      } catch (Throwable ignored) {}
+      return jsonToMap(cur);
     } catch (Exception e) {
       throw new RuntimeException("Não foi possível guardar a configuração SMS: " + e.getMessage(), e);
     }

@@ -172,6 +172,7 @@ export default function AppHome() {
             resultUrl: apiBase + '/devices/' + id + '/result',
             apiMode: true,
           }));
+          try { if (typeof native.syncFcm === 'function') await native.syncFcm(); } catch (e) { console.log('syncFcm', e); }
           await native.startBackgroundMonitor();
         } catch (e: any) {
           console.log('configureRemote', e?.message || e);

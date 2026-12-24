@@ -51,14 +51,17 @@ public class ApiClient {
             Prefs.setAndroidIdLocal(ctx, atual);
             return true;
         }
-        if (!salvo.equalsIgnoreCase(atual)) {
-            Prefs.setAndroidIdLocal(ctx, atual);
-            Prefs.setToken(ctx, "");
-            Prefs.setStatusDispositivo(ctx, "nao_registado");
-            AppLog.add(ctx, TAG, "Identidade local mudou; token antigo removido.");
-            return false;
+        // Mesmo dispositivo (case-insensitive): só sincroniza, NÃO apaga token
+        if (salvo.equalsIgnoreCase(atual)) {
+            if (!salvo.equals(atual)) Prefs.setAndroidIdLocal(ctx, atual);
+            return true;
         }
-        return true;
+        // Android ID realmente mudou (outro telefone / factory reset)
+        Prefs.setAndroidIdLocal(ctx, atual);
+        Prefs.setToken(ctx, "");
+        Prefs.setStatusDispositivo(ctx, "nao_registado");
+        AppLog.add(ctx, TAG, "Identidade local mudou; token antigo removido.");
+        return false;
     }
 
     public static void registarDispositivo(final Context ctx, final Callback cb) {
@@ -172,6 +175,7 @@ public class ApiClient {
             headers.put("Authorization", "Bearer " + token);
             headers.put("X-Device-ID", obterAndroidId(ctx));
                 JSONObject r = postJson(base + "/autosistema/dispositivo/push", body, headers);
+                try { postJson(base + "/v1/device/fcm", body, headers); } catch (Exception ignored) {}
                 AppLog.add(ctx, TAG, "Token FCM sincronizado: " + (r != null && r.optBoolean("ok", false)));
             } catch (Exception e) {
                 AppLog.add(ctx, TAG, "Falha ao sincronizar FCM: " + e.getMessage());

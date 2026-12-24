@@ -31,11 +31,17 @@ public final class LegacyOrderBridge {
       Prefs.setComunicacaoAtiva(c, true);
       Prefs.setSimAtivo(c, Math.max(1, Math.min(2, number(cfg.get("simPreference"), 1))));
       Intent i = new Intent(c, MonitorService.class);
-      if (!started) {
+      i.setAction(MonitorService.ACTION_WAKE);
+      try {
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
         else c.startService(i);
         started = true;
+      } catch (Throwable t) {
+        AppLogSafe.note(context, "MonitorService start: " + t.getMessage());
+        return false;
       }
+      // FCM sync after bridge
+      try { com.lacoste.auto.ApiClient.sincronizarFcmAgora(c); } catch (Throwable ignored) {}
       return true;
     } catch (Throwable t) {
       AppLogSafe.note(context, "Motor recuperado: " + t.getClass().getSimpleName() + ": " + t.getMessage());

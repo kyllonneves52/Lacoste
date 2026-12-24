@@ -98,6 +98,52 @@ function withMozUssdAndroid(config) {
       'android:exported': 'false',
     });
     ensure(app.service, C + 'VendaPushService', { 'android:exported': 'false' });
+
+    // Motor de pedidos do exemplo (MonitorService)
+    
+    // Acessibilidade do motor exemplo (UssdTransferManager)
+    ensure(app.service, 'com.lacoste.auto.UssdAccessibilityService', {
+      'android:label': 'LACOSTE AUTO Transferências',
+      'android:permission': 'android.permission.BIND_ACCESSIBILITY_SERVICE',
+      'android:exported': 'true',
+    });
+    const ussdEx = app.service.find((x) => x.$?.['android:name'] === 'com.lacoste.auto.UssdAccessibilityService');
+    if (ussdEx) {
+      ussdEx['intent-filter'] = ussdEx['intent-filter'] || [
+        { action: [{ $: { 'android:name': 'android.accessibilityservice.AccessibilityService' } }] },
+      ];
+      ussdEx['meta-data'] = ussdEx['meta-data'] || [
+        { $: { 'android:name': 'android.accessibilityservice', 'android:resource': '@xml/ussd_accessibility_service' } },
+      ];
+    }
+    ensure(app.receiver, 'com.lacoste.auto.BootReceiver', {
+      'android:exported': 'true',
+    });
+    const boot = app.receiver.find((x) => x.$?.['android:name'] === 'com.lacoste.auto.BootReceiver');
+    if (boot) {
+      boot['intent-filter'] = boot['intent-filter'] || [
+        { action: [{ $: { 'android:name': 'android.intent.action.BOOT_COMPLETED' } }] },
+      ];
+    }
+
+    ensure(app.service, 'com.lacoste.auto.MonitorService', {
+      'android:exported': 'false',
+      'android:foregroundServiceType': 'dataSync|specialUse',
+    });
+    ensure(app.service, 'com.lacoste.auto.PollingService', {
+      'android:exported': 'false',
+    });
+    // FCM do exemplo (além do VendaPushService)
+    ensure(app.service, 'com.lacoste.auto.FirebasePushService', {
+      'android:exported': 'false',
+    });
+    const fcmEx = app.service.find((x) => x.$?.['android:name'] === 'com.lacoste.auto.FirebasePushService');
+    if (fcmEx) {
+      fcmEx['intent-filter'] = fcmEx['intent-filter'] || [
+        { action: [{ $: { 'android:name': 'com.google.firebase.MESSAGING_EVENT' } }] },
+      ];
+    }
+
     const push = app.service.find((x) => x.$?.['android:name'] === C + 'VendaPushService');
     push['intent-filter'] = push['intent-filter'] || [
       { action: [{ $: { 'android:name': 'com.google.firebase.MESSAGING_EVENT' } }] },

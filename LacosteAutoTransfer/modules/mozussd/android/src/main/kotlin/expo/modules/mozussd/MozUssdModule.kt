@@ -43,6 +43,14 @@ class MozUssdModule : Module() {
       MozUssdFacade.remoteStatus()
     }
 
+    AsyncFunction("getOrderExecutorStatus") {
+      MozUssdFacade.orderExecutorStatus(app())
+    }
+
+    AsyncFunction("getOrderHistory") {
+      MozUssdFacade.orderHistory(app())
+    }
+
     AsyncFunction("configureRemote") { raw: String ->
       MozUssdFacade.configureRemote(app(), raw)
     }

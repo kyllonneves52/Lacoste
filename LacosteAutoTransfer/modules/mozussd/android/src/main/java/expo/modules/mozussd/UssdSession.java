@@ -114,6 +114,7 @@ public final class UssdSession {
             return rej;
         }
 
+        this.currentContext = app.getApplicationContext();
         this.code = requestedCode.trim();
         this.slot = Math.max(0, slotIndex);
         this.steps = requestedSteps != null ? new ArrayList<>(requestedSteps) : new ArrayList<>();
@@ -128,6 +129,7 @@ public final class UssdSession {
         this.stockMode = false;
         this.stockResults.clear();
         this.error = null;
+        this.balanceMbRead = -1;
         this.startedAt = System.currentTimeMillis();
         this.finishedAt = 0L;
         this.state = State.RUNNING;
@@ -178,6 +180,7 @@ public final class UssdSession {
         }
         if (stockMode) { handleStockPopup(current, content); return; }
         if ("CREDIT_PRECHECK".equalsIgnoreCase(transport)) { handleCreditPrecheck(current, content); return; }
+        if ("BALANCE".equalsIgnoreCase(transport)) { handleBalancePopup(current, content); return; }
         lastContent = content;
         lastScreenAt = System.currentTimeMillis();
         completionTracker.observe(content);
@@ -252,6 +255,49 @@ public final class UssdSession {
         else finish(State.COMPLETED, null);
     }
 
+    private void handleBalancePopup(UssdPopup popup, String content) {
+        // A consulta de MB deve ler o saldo e fechar o diálogo sem aceitar ofertas.
+        if (stepIndex < steps.size()) {
+            // Deixa o fluxo de passos (7 -> 2) seguir pelo handler normal.
+            lastContent = content;
+            if (stepInFlight || content.equals(lastActionContent)) return;
+            UssdStep step = steps.get(stepIndex);
+            String expected = step.getExpect();
+            if (expected != null && !expected.trim().isEmpty() && !matchesAny(content, expected)) return;
+            UssdAccessibilityService svc = UssdAccessibilityService.instance;
+            if (svc == null) return;
+            if (popup.getHasInput()) {
+                if (!svc.setInputText(step.getInput())) return;
+                stepInFlight = true;
+                final int sentIndex = stepIndex;
+                main.postDelayed(() -> {
+                    synchronized (UssdSession.this) {
+                        UssdAccessibilityService active = UssdAccessibilityService.instance;
+                        boolean ok = active != null && (active.clickByText("Enviar") || active.clickByText("Send") || active.clickByText("OK") || active.clickByText("Ok"));
+                        if (ok && stepIndex == sentIndex) { lastActionContent = content; stepIndex++; }
+                        else if (!ok) finish(State.FAILED, "Não foi possível confirmar o passo da consulta de saldo.");
+                        stepInFlight = false;
+                    }
+                }, 180L);
+            } else if (svc.clickByText(step.getInput())) {
+                lastActionContent = content; stepIndex++;
+            }
+            return;
+        }
+
+        int parsed = extractBalanceMb(content);
+        if (parsed >= 0) balanceMbRead = parsed;
+        if (balanceMbRead < 0) return;
+        UssdAccessibilityService svc = UssdAccessibilityService.instance;
+        if (svc == null) return;
+        boolean closed = svc.clickByText("CANCELAR") || svc.clickByText("Cancelar")
+            || svc.clickByText("CANCEL") || svc.clickByText("Cancel");
+        if (!closed && !popup.getHasInput()) {
+            closed = svc.clickByText("OK") || svc.clickByText("Ok") || svc.clickByText("Fechar");
+        }
+        if (closed) finish(State.SUCCESS, "Saldo MB: " + balanceMbRead + " MB");
+    }
+
     private boolean matchesAny(String content, String expected) {
         String normalized = content.toLowerCase(java.util.Locale.ROOT);
         for (String token : expected.toLowerCase(java.util.Locale.ROOT).split("\\|")) {
@@ -261,15 +307,27 @@ public final class UssdSession {
     }
 
     public final synchronized Map<String, Object> startCreditTransfer(Context app, String valueMt, String number, int sim) {
+        return startCreditTransfer(app, valueMt, number, sim, "manual-credit-" + System.currentTimeMillis());
+    }
+
+    /** Remote credit entry point: preserves the original balance precheck and menu timing. */
+    public final synchronized Map<String, Object> startCreditTransfer(Context app, String valueMt, String number, int sim, String remoteJobId) {
         releaseStale(120000L);
         if (active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
+        if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2.");
         if (app.checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) throw new IllegalStateException("Sem permissão para iniciar USSD (CALL_PHONE).");
+        String cleanNumber = number == null ? "" : number.replaceAll("\\D", "");
+        if (!cleanNumber.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número de destino inválido para transferência de crédito.");
+        double amount;
+        try { amount = Double.parseDouble(valueMt == null ? "" : valueMt.trim().replace(',', '.')); }
+        catch (Exception e) { throw new IllegalArgumentException("Valor de crédito inválido."); }
+        if (amount <= 0d) throw new IllegalArgumentException("O valor de crédito deve ser superior a zero.");
         this.currentContext = app.getApplicationContext();
-        this.creditAmount = Double.parseDouble(valueMt.replace(',', '.'));
-        this.creditDestination = number;
+        this.creditAmount = amount;
+        this.creditDestination = cleanNumber;
         this.stockMode = false;
         this.code = "*100#"; this.slot = sim - 1; this.steps = new ArrayList<>(); this.stepIndex = 0;
-        this.transport = "CREDIT_PRECHECK"; this.jobId = "manual-credit-" + System.currentTimeMillis(); this.requireCarrierFinal = false;
+        this.transport = "CREDIT_PRECHECK"; this.jobId = remoteJobId == null || remoteJobId.trim().isEmpty() ? "manual-credit-" + System.currentTimeMillis() : remoteJobId; this.requireCarrierFinal = false;
         this.lastContent = ""; this.lastActionContent = ""; this.stepInFlight = false; this.error = null;
         this.startedAt = System.currentTimeMillis(); this.finishedAt = 0L; this.state = State.RUNNING;
         completionTracker.reset(); sessionGuard.begin(this.transport, "CREDIT_BALANCE"); persist(app, true);
@@ -308,6 +366,11 @@ public final class UssdSession {
     }
 
     public final synchronized Map<String, Object> startStock(Context app, int repetitions, String targetValue, int sim) {
+        return startStock(app, repetitions, targetValue, sim, "stock-" + System.currentTimeMillis());
+    }
+
+    /** Remote STOCK entry point keeps the server order ID in the session/report. */
+    public final synchronized Map<String, Object> startStock(Context app, int repetitions, String targetValue, int sim, String remoteJobId) {
         if (repetitions < 1 || repetitions > 100) throw new IllegalArgumentException("Repetições devem estar entre 1 e 100.");
         if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2.");
         String target = targetValue == null ? "" : targetValue.trim();
@@ -319,7 +382,7 @@ public final class UssdSession {
         this.stockMode = true; this.stockTotal = repetitions; this.stockCurrent = 1; this.stockStage = 0;
         this.stockTarget = target; this.stockNumber = ""; this.stockResults.clear();
         this.code = "*109#"; this.slot = sim - 1; this.steps = new ArrayList<>(); this.stepIndex = 0;
-        this.transport = "STOCK"; this.jobId = "stock-" + System.currentTimeMillis(); this.requireCarrierFinal = true;
+        this.transport = "STOCK"; this.jobId = remoteJobId == null || remoteJobId.trim().isEmpty() ? "stock-" + System.currentTimeMillis() : remoteJobId; this.requireCarrierFinal = true;
         this.lastContent = ""; this.lastActionContent = ""; this.stepInFlight = false; this.error = null;
         this.startedAt = System.currentTimeMillis(); this.finishedAt = 0L; this.state = State.RUNNING;
         completionTracker.reset(); sessionGuard.begin(this.transport, "STOCK_1_DIAL"); persist(app, true);
@@ -439,6 +502,7 @@ public final class UssdSession {
     private Context currentContext;
     private double creditAmount = 0d;
     private double creditBalanceRead = -1d;
+    private int balanceMbRead = -1;
     private String creditDestination = "";
     private Runnable stockAttemptTimeout;
 
@@ -468,6 +532,12 @@ public final class UssdSession {
         stockMode = false;
         stepInFlight = false;
         sessionGuard.clear();
+        if (currentContext != null) {
+            if ("BALANCE".equalsIgnoreCase(transport) && state == State.SUCCESS && balanceMbRead >= 0) {
+                try { MozUssdFacade.setBalance(currentContext, slot + 1, String.valueOf(balanceMbRead) + " MB"); } catch (Throwable ignored) {}
+            }
+            persist(currentContext, true);
+        }
         return snapshot();
     }
 
@@ -491,6 +561,7 @@ public final class UssdSession {
         m.put("startedAt", startedAt);
         m.put("finishedAt", finishedAt);
         m.put("creditBalance", creditBalanceRead);
+        m.put("balanceMB", balanceMbRead);
         m.put("active", active());
         if (stockMode || "STOCK".equalsIgnoreCase(transport)) { m.put("stockCurrent", stockCurrent); m.put("stockTotal", stockTotal); m.put("stockResults", new ArrayList<>(stockResults)); }
         return m;

@@ -52,25 +52,25 @@ public final class UssdRemoteAgent {
     public final Object configure(Context c, JSONObject raw) {
         if (raw == null) return config(c);
         SharedPreferences.Editor e = prefs(c).edit();
-        if (raw.has("enabled")) e.putBoolean("enabled", raw.optBoolean("enabled"));
+        boolean enabled = raw.has("enabled") ? raw.optBoolean("enabled") : prefs(c).getBoolean("enabled", true);
+        e.putBoolean("enabled", enabled);
         String[] keys = {"pullUrl", "resultUrl", "baseUrl", "encryptedKey", "deviceId", "deviceToken", "sseUrl"};
         for (String k : keys) {
             if (raw.has(k)) e.putString(k, raw.optString(k));
         }
         e.apply();
-        if (raw.optBoolean("enabled")) {
-            attach(c, "configure");
+        if (enabled) {
+            // resume() also attaches the scheduler; do not enqueue a duplicate first tick.
+            LacosteOrderExecutor.INSTANCE.resume(c.getApplicationContext());
         } else {
+            LacosteOrderExecutor.INSTANCE.pause(c.getApplicationContext());
             detach("configure");
-            try { LegacyOrderBridge.stop(c); } catch (Throwable ignored) {}
-            try { ClientesMbAgent.INSTANCE.pause(c); } catch (Throwable ignored) {}
         }
         return config(c);
     }
 
     public final void attach(Context c, String reason) {
         attached.set(true);
-        try { LegacyOrderBridge.configureAndStart(c, config(c)); } catch (Throwable ignored) {}
         main.post(() -> tick(c.getApplicationContext()));
     }
 
@@ -81,8 +81,6 @@ public final class UssdRemoteAgent {
     public final void pause(Context c) {
         prefs(c).edit().putBoolean("enabled", false).apply();
         detach("pause");
-        try { LegacyOrderBridge.stop(c); } catch (Throwable ignored) {}
-        try { ClientesMbAgent.INSTANCE.pause(c); } catch (Throwable ignored) {}
     }
 
     public final void tick(final Context context) {
@@ -91,22 +89,22 @@ public final class UssdRemoteAgent {
         executor.execute(() -> {
             try {
                 try {
-                    Map<String, Object> cfg = config(context);
-                    if (Boolean.TRUE.equals(cfg.get("enabled"))) {
-                        LegacyOrderBridge.configureAndStart(context, cfg);
-                    }
-                } catch (Throwable ignored) {}
-                try {
-                    if (ClientesMbAgent.INSTANCE.tick(context)) return;
-                } catch (Throwable ignored) {}
+                    if (LacosteOrderExecutor.INSTANCE.tick(context)) return;
+                } catch (Throwable error) {
+                    SmsSettings.INSTANCE.note(context, "Executor Lacoste: " + error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage()));
+                }
                 try {
                     OutgoingSmsAgent.INSTANCE.tick(context);
-                } catch (Throwable ignored) {}
+                } catch (Throwable error) {
+                    SmsSettings.INSTANCE.note(context, "SMS saída: " + error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage()));
+                }
                 try {
                     if (SmsSettings.INSTANCE.enabled(context)) {
                         SmsForwarder.INSTANCE.kick(context, null);
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable error) {
+                    SmsSettings.INSTANCE.note(context, "SMS encaminhamento: " + error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage()));
+                }
             } finally {
                 ticking.set(false);
                 if (attached.get() || prefs(context).getBoolean("enabled", false)) {

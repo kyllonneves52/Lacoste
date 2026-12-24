@@ -60,10 +60,7 @@ public final class MozUssdFacade {
     try { UssdSession.INSTANCE.restoreInterrupted(c); } catch (Throwable ignored) {}
     try {
       Map<String, Object> remote = remoteConfig(c);
-      if (Boolean.TRUE.equals(remote.get("enabled"))) {
-        ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
-        LegacyOrderBridge.configureAndStart(c, remote);
-      }
+      if (Boolean.TRUE.equals(remote.get("enabled"))) ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
       call(instance("AutomationService"), "reconcile", new Class<?>[]{Context.class}, c);
     } catch (Throwable ignored) {}
     try {
@@ -81,18 +78,10 @@ public final class MozUssdFacade {
     Map<String, Object> out = new HashMap<>();
     try {
       Object acc = instance("UssdAccessibilityService");
-      boolean currentEnabled = Boolean.TRUE.equals(call(acc, "isEnabled", new Class<?>[]{Context.class}, c));
+      out.put("accessibilityEnabled", call(acc, "isEnabled", new Class<?>[]{Context.class}, c));
       Object inst = null;
       try { inst = acc.getClass().getField("instance").get(acc); } catch (Throwable ignored) {}
-      boolean legacyEnabled = LegacyOrderBridge.isAccessibilityEnabled(c);
-      boolean legacyConnected = false;
-      try { legacyConnected = com.lacoste.auto.UssdAccessibilityService.estaAtivo(); } catch (Throwable ignored) {}
-      out.put("accessibilityEnabled", legacyEnabled && currentEnabled);
-      out.put("accessibilityConnected", legacyConnected && inst != null);
-      out.put("legacyAccessibilityEnabled", legacyEnabled);
-      out.put("legacyAccessibilityConnected", legacyConnected);
-      out.put("currentAccessibilityEnabled", currentEnabled);
-      out.put("currentAccessibilityConnected", inst != null);
+      out.put("accessibilityConnected", inst != null);
     } catch (Throwable t) {
       out.put("accessibilityEnabled", false);
       out.put("accessibilityConnected", false);
@@ -121,12 +110,31 @@ public final class MozUssdFacade {
     catch (Throwable t) { return Collections.emptyMap(); }
   }
 
+  public static Map<String, Object> orderExecutorStatus(Context c) {
+    try {
+      @SuppressWarnings("unchecked") Map<String, Object> result = (Map<String, Object>) call(instance("LacosteOrderExecutor"), "status", new Class<?>[]{Context.class}, c);
+      return result;
+    } catch (Throwable t) {
+      Map<String, Object> out = new HashMap<>();
+      out.put("executor", "LacosteOrderExecutor");
+      out.put("available", false);
+      out.put("error", t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage()));
+      return out;
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  public static List<Map<String, Object>> orderHistory(Context c) {
+    try { return (List<Map<String, Object>>) call(instance("LacosteOrderExecutor"), "history", new Class<?>[]{Context.class}, c); }
+    catch (Throwable t) { return Collections.emptyList(); }
+  }
+
   @SuppressWarnings("unchecked")
   public static Map<String, Object> configureRemote(Context c, String raw) {
     try {
       JSONObject cfg = new JSONObject(raw == null ? "{}" : raw);
       Object value = call(instance("UssdRemoteAgent"), "configure", new Class<?>[]{Context.class, JSONObject.class}, c, cfg);
-      // Guarda credenciais para o FCM registar o token na API
+      // Guarda credenciais para o FCM e o motor de pedidos (exemplo)
       try {
         android.content.SharedPreferences.Editor ed = c.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE).edit();
         if (cfg.has("baseUrl")) ed.putString("baseUrl", cfg.optString("baseUrl"));
@@ -136,22 +144,31 @@ public final class MozUssdFacade {
         if (cfg.has("resultUrl")) ed.putString("resultUrl", cfg.optString("resultUrl"));
         ed.putBoolean("enabled", cfg.optBoolean("enabled", true));
         ed.apply();
-        // Token FCM pendente (obtido antes de activate)
         String pending = c.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE).getString("pendingFcmToken", "");
         if (pending != null && pending.length() > 10) {
           LacostePushService.registerToken(c, pending);
         }
         LacostePushService.sync(c);
       } catch (Throwable ignored) {}
+
+      // UNE o motor do exemplo.zip: MonitorService + ApiClient + UssdTransferManager
       try {
-        if (cfg.optBoolean("enabled", true)) {
-          LegacyOrderBridge.configureAndStart(c, remoteConfig(c));
-          ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
-        } else {
-          LegacyOrderBridge.stop(c);
-          ClientesMbAgent.INSTANCE.pause(c.getApplicationContext());
+        java.util.Map<String, Object> bridgeCfg = new java.util.HashMap<>();
+        bridgeCfg.put("baseUrl", cfg.optString("baseUrl", ""));
+        bridgeCfg.put("deviceToken", cfg.optString("deviceToken", ""));
+        bridgeCfg.put("deviceId", cfg.optString("deviceId", ""));
+        bridgeCfg.put("simPreference", cfg.optInt("simPreference", 1));
+        boolean started = LegacyOrderBridge.configureAndStart(c, bridgeCfg);
+        if (value instanceof Map) {
+          @SuppressWarnings("unchecked") java.util.Map<String, Object> m = (java.util.Map<String, Object>) value;
+          m.put("legacyOrderEngine", started);
+          m.put("orderEngine", started ? "MonitorService+UssdTransferManager" : "remote-agent-only");
+          return m;
         }
-      } catch (Throwable ignored) {}
+      } catch (Throwable t) {
+        android.util.Log.w("MozUssdFacade", "LegacyOrderBridge: " + t.getMessage());
+      }
+
       if (value instanceof Map) return (Map<String, Object>) value;
       return remoteConfig(c);
     } catch (Exception e) {
@@ -301,6 +318,7 @@ public final class MozUssdFacade {
     try { out.put("activeSession", UssdSession.INSTANCE.active()); }
     catch (Throwable t) { out.put("activeSession", false); }
     try { out.put("remote", remoteStatus()); } catch (Throwable ignored) {}
+    try { out.put("orderExecutor", orderExecutorStatus(c)); } catch (Throwable ignored) {}
     try { out.put("sms", smsConfig(c)); } catch (Throwable ignored) {}
     return out;
   }
@@ -378,6 +396,7 @@ public final class MozUssdFacade {
     Map<String, Object> out = new HashMap<>();
     try { out.put("session", UssdSession.INSTANCE.snapshot()); } catch (Throwable t) { out.put("session", null); }
     try { out.put("remote", remoteStatus()); } catch (Throwable ignored) {}
+    try { out.put("orderExecutor", orderExecutorStatus(c)); } catch (Throwable ignored) {}
     try { out.put("sms", smsConfig(c)); } catch (Throwable ignored) {}
     ensureDailyCounters(c);
     android.content.SharedPreferences p = appPrefs(c);
@@ -430,16 +449,39 @@ public final class MozUssdFacade {
 
   public static boolean startBackgroundMonitor(Context c) {
     appPrefs(c).edit().putBoolean("background_enabled", true).apply();
+    boolean ok = false;
+    // 1) Motor exemplo (MonitorService + UssdTransferManager) — fluxo do interrogatório
+    try {
+      java.util.Map<String, Object> cfg = remoteConfig(c);
+      if (cfg == null) cfg = new java.util.HashMap<>();
+      android.content.SharedPreferences rp = c.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE);
+      if (!cfg.containsKey("baseUrl") || String.valueOf(cfg.get("baseUrl")).isEmpty())
+        cfg.put("baseUrl", rp.getString("baseUrl", ""));
+      if (!cfg.containsKey("deviceToken") || String.valueOf(cfg.get("deviceToken")).isEmpty())
+        cfg.put("deviceToken", rp.getString("deviceToken", ""));
+      if (!cfg.containsKey("deviceId") || String.valueOf(cfg.get("deviceId")).isEmpty())
+        cfg.put("deviceId", rp.getString("deviceId", ""));
+      boolean started = LegacyOrderBridge.configureAndStart(c.getApplicationContext(), cfg);
+      ok = started || ok;
+      try { com.lacoste.auto.ApiClient.sincronizarFcmAgora(c.getApplicationContext()); } catch (Throwable ignored) {}
+    } catch (Throwable t) {
+      android.util.Log.w("MozUssdFacade", "startBackgroundMonitor bridge: " + t.getMessage());
+    }
+    // 2) Agente Lacoste (pull) em paralelo como fallback
     try {
       ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
       Object service = instance("AutomationService");
       call(service, "reconcile", new Class<?>[]{Context.class}, c.getApplicationContext());
-      return true;
-    } catch (Throwable t) { return false; }
+      ok = true;
+    } catch (Throwable t) {
+      android.util.Log.w("MozUssdFacade", "startBackgroundMonitor agent: " + t.getMessage());
+    }
+    return ok;
   }
 
   public static boolean stopBackgroundMonitor(Context c) {
     appPrefs(c).edit().putBoolean("background_enabled", false).apply();
+    try { LegacyOrderBridge.stop(c.getApplicationContext()); } catch (Throwable ignored) {}
     try {
       ClientesMbAgent.INSTANCE.pause(c.getApplicationContext());
       UssdRemoteAgent.INSTANCE.detach("ui-stop");

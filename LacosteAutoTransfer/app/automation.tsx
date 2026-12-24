@@ -15,7 +15,13 @@ export default function Automation() {
 
   async function refresh() {
     try {
-      setStatus({ config: await Native.getRemoteConfig(), status: await Native.getRemoteStatus() });
+      const [config, remote, executor, history] = await Promise.all([
+        Native.getRemoteConfig(),
+        Native.getRemoteStatus(),
+        Native.getOrderExecutorStatus ? Native.getOrderExecutorStatus() : Promise.resolve({ available: false, message: 'Atualiza a aplicação para obter o estado do executor.' }),
+        Native.getOrderHistory ? Native.getOrderHistory() : Promise.resolve([]),
+      ]);
+      setStatus({ config, remote, executor, history });
     } catch (e: any) {
       Alert.alert('Automação', e.message || String(e));
     }
@@ -104,13 +110,16 @@ export default function Automation() {
         <Text style={s.secondaryText}>{enabled ? '⏸ Pausar automação' : '▶ Ativar automação'}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.secondary} onPress={() => Native.openAccessibilitySettings()}>
-        <Text style={s.secondaryText}>Ativar serviços de Acessibilidade (Lacoste + Processamento)</Text>
+        <Text style={s.secondaryText}>Ativar serviço de Acessibilidade</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.secondary} onPress={refresh}>
         <Text style={s.secondaryText}>Atualizar estado</Text>
       </TouchableOpacity>
-      <Text style={s.section}>Estado do agente</Text>
-      <Text style={s.info}>{status ? JSON.stringify(status, null, 2) : 'A carregar…'}</Text>
+      <Text style={s.section}>Estado do executor de pedidos</Text>
+      <Text style={s.info}>O executor apresenta a fase atual, o pedido em curso e erros reais de comunicação. A consulta à API continua no intervalo de 5 segundos; a velocidade das etapas USSD não é alterada.</Text>
+      <Text style={s.info}>{status ? JSON.stringify({ config: status.config, remote: status.remote, executor: status.executor }, null, 2) : 'A carregar…'}</Text>
+      <Text style={s.section}>Últimos relatórios</Text>
+      <Text style={s.info}>{status?.history?.length ? JSON.stringify(status.history, null, 2) : 'Ainda não existem resultados confirmados pelo servidor neste dispositivo.'}</Text>
     </ScrollView>
   );
 }

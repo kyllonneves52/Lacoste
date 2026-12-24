@@ -1,0 +1,712 @@
+import 'dotenv/config';
+import firebaseAdmin from 'firebase-admin';
+import express from 'express';import cors from 'cors';import crypto from 'node:crypto';import {pool,migrate} from './db.js';import {canTransition} from './state.js';import {normProvider,parseReceipt} from './sms.js';
+const app=express();app.use(cors());app.use(express.json({limit:'2mb'}));
+let fcmReady=false;
+function initFirebaseAdmin(){
+  if(firebaseAdmin.apps.length){ fcmReady=true; return true; }
+  try{
+    const raw=process.env.FCM_SERVICE_ACCOUNT_JSON||process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    if(raw){
+      const serviceAccount=typeof raw==='string'?JSON.parse(raw):raw;
+      firebaseAdmin.initializeApp({credential:firebaseAdmin.credential.cert(serviceAccount)});
+      fcmReady=true;
+      console.log('FCM: initialized from SERVICE_ACCOUNT_JSON');
+      return true;
+    }
+    const projectId=process.env.FIREBASE_PROJECT_ID||process.env.GCLOUD_PROJECT;
+    const clientEmail=process.env.FIREBASE_CLIENT_EMAIL;
+    let privateKey=process.env.FIREBASE_PRIVATE_KEY;
+    if(projectId&&clientEmail&&privateKey){
+      privateKey=String(privateKey).replace(/\\n/g,'\n');
+      firebaseAdmin.initializeApp({
+        credential:firebaseAdmin.credential.cert({projectId,clientEmail,privateKey})
+      });
+      fcmReady=true;
+      console.log('FCM: initialized from FIREBASE_* env project='+projectId);
+      return true;
+    }
+  }catch(e){
+    console.error('FCM config invalid; polling remains available:',e.message);
+  }
+  fcmReady=false;
+  return false;
+}
+initFirebaseAdmin();
+console.log("[LACOSTE AUTO API] A registar rotas…");
+
+async function notifyDevice(deviceId,data){
+  if(!deviceId) return {sent:false,reason:'device_id_missing'};
+  if(!fcmReady) initFirebaseAdmin();
+  if(!fcmReady) return {sent:false,reason:'fcm_not_configured'};
+  try{
+    const q=await pool.query('SELECT fcm_token,id FROM devices WHERE lower(id)=lower($1)',[deviceId]);
+    const token=q.rows[0]?.fcm_token;
+    if(!token) return {sent:false,reason:'fcm_token_missing'};
+    const payload={
+      token:String(token),
+      data:Object.fromEntries(Object.entries({...data,androidId:String(deviceId)}).map(([k,v])=>[String(k),String(v??'')])),
+      android:{priority:'high',ttl:5*60*1000}
+    };
+    let lastErr;
+    for(let attempt=1;attempt<=3;attempt++){
+      try{
+        const messageId=await firebaseAdmin.messaging().send(payload);
+        return {sent:true,messageId,attempts:attempt};
+      }catch(e){
+        lastErr=e;
+        const code=String(e?.code||e?.errorInfo?.code||e?.message||'');
+        console.error('FCM send failed',attempt,code);
+        if(/registration-token-not-registered|invalid-registration-token/i.test(code)){
+          await pool.query('UPDATE devices SET fcm_token=NULL WHERE lower(id)=lower($1)',[deviceId]).catch(()=>{});
+          return {sent:false,reason:'invalid_fcm_token'};
+        }
+        if(attempt<3) await new Promise(r=>setTimeout(r,250*attempt));
+      }
+    }
+    return {sent:false,reason:'fcm_send_failed',message:String(lastErr?.message||'')};
+  }catch(e){
+    console.error('FCM send failed:',e.message);
+    return {sent:false,reason:'fcm_send_failed'};
+  }
+}
+
+// Token partilhado com 03-BOT/src/sistemaVendas.js. Mantido diretamente no código,
+// conforme a configuração solicitada; não depende de .env para autenticar o bot.
+const BOT_TOKEN = "lacoste_bot_kyllon_2026_xyz_789";
+const auth=(kind)=> (req,res,next)=>{const expected=kind==='BOT'?BOT_TOKEN:process.env[kind+'_TOKEN'];const bearer=req.headers.authorization===`Bearer ${expected}`;const botHeader=kind==='BOT'&&req.headers['x-bot-token']===expected;if(!expected||(!bearer&&!botHeader))return res.status(401).json({error:'unauthorized'});next()};
+const admin=auth('ADMIN'),device=auth('DEVICE'),bot=auth('BOT');
+const deviceScoped=async(req,res,next)=>{try{
+  const id=String(req.headers['x-device-id']||req.headers['x-android-id']||req.params?.deviceId||req.body?.device_id||req.body?.deviceId||req.body?.androidId||req.query?.device_id||req.query?.androidId||'').trim();
+  const token=String(req.headers.authorization||'').replace(/^Bearer /,'').trim();
+  if(!id||!token)return res.status(401).json({ok:false,message:'Falta Android ID ou token do dispositivo.'});
+  const hash=crypto.createHash('sha256').update(token).digest('hex');
+  const q=await pool.query(
+    `SELECT d.id,d.license_key,d.license_expires_at,d.status,d.token_hash,
+            (SELECT l.status FROM license_requests l WHERE l.android_id=d.id AND l.status='approved' AND (l.expires_at IS NULL OR l.expires_at>now()) ORDER BY l.expires_at DESC NULLS LAST, l.requested_at DESC LIMIT 1) AS rental_status
+     FROM devices d WHERE lower(d.id)=lower($1) AND d.status<>'revoked'`,
+    [id]
+  );
+  if(!q.rowCount)return res.status(403).json({ok:false,message:'Dispositivo não registado. Abre o app e associa de novo no bot.'});
+  const d=q.rows[0];
+  if(d.token_hash!==hash){
+    return res.status(403).json({ok:false,message:'Token inválido ou não ligado a este Android ID. No grupo, volta a fazer .associardispositivo ANDROID_ID DIAS e cola o token novo no app.'});
+  }
+  const licenseRoute=req.path.includes('/license/request')||req.path.includes('/license/status')||req.path.includes('/device/activate');
+  if(!licenseRoute && d.license_expires_at && new Date(d.license_expires_at)<=new Date()){
+    return res.status(403).json({ok:false,message:'Aluguer expirado. Pede nova associação no bot (.associardispositivo).'});
+  }
+  if(!licenseRoute && d.license_key && d.rental_status!=='approved' && d.license_expires_at && new Date(d.license_expires_at)>new Date()){
+    // license_expires_at still valid on device row — allow
+  } else if(!licenseRoute && d.license_key && !d.rental_status && d.license_expires_at && new Date(d.license_expires_at)<=new Date()){
+    return res.status(403).json({ok:false,message:'Aluguer inativo ou expirado.'});
+  }
+  req.deviceId=id;
+  next();
+}catch(e){console.error('device auth',e);res.status(500).json({ok:false,message:'Falha na autenticação do dispositivo.'})}};
+const legacyBot=(req,res,next)=>{const expected=BOT_TOKEN;if((req.headers.authorization!==`Bearer ${expected}`)&&(req.headers['x-bot-token']!==expected))return res.status(401).json({ok:false,message:'unauthorized'});next()};
+const legacyAdmin=(req,res,next)=>{const expected=process.env.ADMIN_TOKEN;if(!expected||req.headers.authorization!==`Bearer ${expected}`)return res.status(401).json({ok:false,message:'unauthorized'});next()};
+async function setOrderStatus(id,status,source,detail={}){const q=await pool.query('SELECT status FROM orders WHERE id=$1',[id]);if(!q.rowCount||q.rows[0].status===status)return;const old=q.rows[0].status;const u=await pool.query('UPDATE orders SET status=$2,updated_at=now() WHERE id=$1 AND status=$3',[id,status,old]);if(u.rowCount)await pool.query('INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,$2,$3,$4,$5)',[id,old,status,source,detail]);}
+async function expirePayments(){const q=await pool.query(`UPDATE payment_verifications SET status='expired',failure_reason='Pagamento não verificado dentro de 10 minutos.',updated_at=now() WHERE status='pending' AND expires_at<=now() RETURNING order_id`);for(const row of q.rows){const o=await pool.query("UPDATE orders SET status='failed',fail_reason='Pagamento não verificado dentro de 10 minutos.',updated_at=now() WHERE id=$1 AND status='waiting_verification' RETURNING id",[row.order_id]);if(o.rowCount)await pool.query("INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,'waiting_verification','failed','sms-timeout',$2)",[row.order_id,{reason:'verification_timeout'}]);}await pool.query('DELETE FROM verification_inbox WHERE expires_at<=now() AND matched_at IS NULL');return q.rowCount;}
+async function matchReceipt({reference,amount,provider,text,sender,smsDeviceId}){const q=await pool.query(`SELECT pv.order_id,pv.expected_provider,o.device_id,o.id FROM payment_verifications pv JOIN orders o ON o.id=pv.order_id WHERE pv.status='pending' AND pv.expires_at>now() AND upper(replace(pv.expected_payment_id,'.',''))=upper(replace($1,'.','')) AND abs(pv.expected_amount-$2)<0.05 AND (pv.expected_provider='todos' OR pv.expected_provider=$3) AND (pv.sms_device_id=$4 OR pv.sms_device_id IS NULL) ORDER BY pv.created_at LIMIT 50`,[reference,amount,provider,smsDeviceId]);if(!q.rowCount)return 0;for(const row of q.rows){const u=await pool.query(`UPDATE payment_verifications SET status='verified',provider=$2,sms_text=$3,sms_sender=$4,received_at=now(),verified_at=now(),updated_at=now() WHERE order_id=$1 AND status='pending' RETURNING order_id`,[row.order_id,provider,text,sender||'']);if(u.rowCount){await setOrderStatus(row.order_id,'queued','sms-venda-auto',{reference,amount,provider});await notifyDevice(row.device_id,{type:'NEW_ORDER',pedidoId:row.order_id,paymentVerified:'true'});}}return q.rowCount;}
+app.get('/health',async(_q,s)=>{try{await pool.query('SELECT 1');s.json({ok:true,database:'connected',fcmReady:!!fcmReady,project:process.env.FIREBASE_PROJECT_ID||null})}catch(e){s.status(503).json({ok:false,database:'error',message:e.message,fcmReady:!!fcmReady})}});
+// Registo inicial público: cria apenas um dispositivo pendente, sem token operacional.
+app.post('/v1/device/enroll',async(req,res)=>{const id=String(req.body?.device_id||'').trim();if(!/^[a-fA-F0-9-]{8,128}$/.test(id))return res.status(400).json({ok:false,message:'ID Android inválido'});try{const exists=await pool.query('SELECT id,status,license_expires_at FROM devices WHERE id=$1',[id]);if(exists.rowCount)return res.json({ok:true,device_id:id,registered:true,status:exists.rows[0].status,already_registered:true});const placeholder=crypto.randomBytes(32).toString('hex');await pool.query("INSERT INTO devices(id,name,token_hash,status,last_seen,metadata) VALUES($1,$2,$3,'pending',now(),$4) ON CONFLICT(id) DO NOTHING",[id,'LACOSTE AUTO '+id,crypto.createHash('sha256').update(placeholder).digest('hex'),{platform:'android',app:'LACOSTE AUTO'}]);res.status(201).json({ok:true,device_id:id,registered:true,status:'pending',message:'ID registado. Aguarda associação pelo gestor.'})}catch(e){console.error('device enroll',e);res.status(500).json({ok:false,message:'Falha ao registar dispositivo'})}});
+
+// Activa o token gerado pelo bot: confere token+Android ID e marca dispositivo online.
+app.post('/v1/device/activate',async(req,res)=>{
+  try{
+    const androidId=String(req.body?.androidId||req.body?.device_id||req.body?.deviceId||'').trim();
+    const token=String(req.body?.token||req.body?.deviceToken||req.body?.device_token||'').trim();
+    if(!androidId||androidId.length<8) return res.status(400).json({ok:false,message:'Android ID obrigatório.'});
+    if(!token||token.length<16) return res.status(400).json({ok:false,message:'Token obrigatório. Copia o token completo do bot.'});
+    const hash=crypto.createHash('sha256').update(token).digest('hex');
+    const c=await pool.connect();
+    try{
+      await c.query('BEGIN');
+      const d=await c.query('SELECT id,token_hash,license_expires_at,status,license_key FROM devices WHERE lower(id)=lower($1) FOR UPDATE',[androidId]);
+      if(!d.rowCount){
+        await c.query('ROLLBACK');
+        return res.status(404).json({ok:false,message:'Dispositivo não encontrado. No grupo, faz .associardispositivo com este Android ID primeiro.'});
+      }
+      const row=d.rows[0];
+      // Aceita se: hash actual, device_token em claro, ou token da última licença approved
+      let okToken = row.token_hash === hash;
+      if(!okToken){
+        const plain = await c.query('SELECT device_token FROM devices WHERE id=$1',[row.id]);
+        if(plain.rowCount && plain.rows[0].device_token && String(plain.rows[0].device_token)===token) okToken=true;
+      }
+      if(!okToken){
+        const lr=await c.query("SELECT id,device_token,expires_at,status FROM license_requests WHERE android_id=$1 AND status='approved' ORDER BY requested_at DESC LIMIT 1",[row.id]);
+        if(lr.rowCount && lr.rows[0].device_token && String(lr.rows[0].device_token)===token) okToken=true;
+      }
+      if(!okToken){
+        await c.query('ROLLBACK');
+        return res.status(403).json({ok:false,message:'Token inválido ou não ligado a este Android ID. Gera um token novo com .associardispositivo ANDROID_ID DIAS e cola o token completo.'});
+      }
+      // Sempre rebind: token novo invalida qualquer hash antigo
+      await c.query('UPDATE devices SET token_hash=$2::text, device_token=$3::text WHERE id=$1::text',[row.id,hash,token]);
+      if(row.license_expires_at && new Date(row.license_expires_at)<=new Date()){
+        await c.query('ROLLBACK');
+        return res.status(403).json({ok:false,message:'Aluguer expirado. Pede nova associação no bot.'});
+      }
+      await c.query("UPDATE devices SET status='online',last_seen=now(),device_token=$2 WHERE id=$1",[row.id,token]);
+      const g=await c.query('SELECT group_id FROM group_devices WHERE device_id=$1 LIMIT 1',[row.id]);
+      await c.query('COMMIT');
+      return res.json({
+        ok:true,
+        deviceId:row.id,
+        androidId:row.id,
+        status:'online',
+        activated:true,
+        groupId:g.rows[0]?.group_id||null,
+        expiresAt:row.license_expires_at,
+        message:'Dispositivo activado e ligado ao servidor.'
+      });
+    }catch(e){
+      await c.query('ROLLBACK');
+      throw e;
+    }finally{c.release()}
+  }catch(e){
+    console.error('device activate',e);
+    res.status(500).json({ok:false,message:'Falha ao activar dispositivo.'});
+  }
+});
+
+app.post('/v1/orders',bot,async(req,res)=>{const {customer_phone,destination,package_code,amount,idempotency_key}=req.body;if(!customer_phone||!idempotency_key)return res.status(400).json({error:'customer_phone and idempotency_key required'});const id=crypto.randomUUID();try{const r=await pool.query(`INSERT INTO orders(id,customer_phone,destination,package_code,amount,status,idempotency_key,payload) VALUES($1,$2,$3,$4,$5,'created',$6,$7) ON CONFLICT(idempotency_key) DO NOTHING RETURNING *`,[id,customer_phone,destination||null,package_code||null,amount??null,idempotency_key,req.body]);if(!r.rowCount){const old=await pool.query('SELECT * FROM orders WHERE idempotency_key=$1',[idempotency_key]);return res.json({order:old.rows[0],duplicate:true})}await pool.query('INSERT INTO order_events(order_id,new_status,source) VALUES($1,$2,$3)',[id,'created','bot']);res.status(201).json({order:r.rows[0]})}catch(e){res.status(500).json({error:'order_create_failed'})}});
+app.post('/v1/app/orders',deviceScoped,async(req,res)=>{const {customer_phone,destination,package_code,amount,idempotency_key}=req.body||{};if(!customer_phone||!destination||!package_code||!idempotency_key)return res.status(400).json({error:'missing_required_fields'});const id=crypto.randomUUID();try{const r=await pool.query(`INSERT INTO orders(id,customer_phone,destination,package_code,amount,status,idempotency_key,payload) VALUES($1,$2,$3,$4,$5,'created',$6,$7) ON CONFLICT(idempotency_key) DO NOTHING RETURNING *`,[id,String(customer_phone),String(destination),String(package_code),Number(amount)||null,idempotency_key,{...req.body,source:'android-app'}]);if(!r.rowCount){const old=await pool.query('SELECT * FROM orders WHERE idempotency_key=$1',[idempotency_key]);return res.json({order:old.rows[0],duplicate:true})}await pool.query("INSERT INTO order_events(order_id,new_status,source) VALUES($1,'created','android-app')",[id]);res.status(201).json({order:r.rows[0]})}catch(e){res.status(500).json({error:'order_create_failed'})}});
+app.get('/v1/orders',admin,async(req,res)=>{const r=await pool.query('SELECT * FROM orders ORDER BY created_at DESC LIMIT 200');res.json({orders:r.rows})});
+app.get('/v1/orders/:id', (req,res,next)=>{const t=req.headers.authorization; if(t===`Bearer ${process.env.ADMIN_TOKEN}`||t===`Bearer ${BOT_TOKEN}`||t===`Bearer ${process.env.DEVICE_TOKEN}`) return next(); return res.status(401).json({error:'unauthorized'})},async(req,res)=>{const r=await pool.query('SELECT * FROM orders WHERE id=$1',[req.params.id]);if(!r.rowCount)return res.sendStatus(404);res.json({order:r.rows[0]})});
+app.post('/v1/orders/:id/status',admin,async(req,res)=>{const {status,source='system',result}=req.body;const c=await pool.connect();try{await c.query('BEGIN');const q=await c.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE',[req.params.id]);if(!q.rowCount){await c.query('ROLLBACK');return res.sendStatus(404)}const old=q.rows[0];if(!canTransition(old.status,status)){await c.query('ROLLBACK');return res.status(409).json({error:'invalid_transition',from:old.status,to:status})}const u=await c.query('UPDATE orders SET status=$2,result=COALESCE($3,result),updated_at=now() WHERE id=$1 RETURNING *',[req.params.id,status,result||null]);await c.query('INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,$2,$3,$4,$5)',[req.params.id,old.status,status,source,result||{}]);await c.query('COMMIT');res.json({order:u.rows[0]})}catch(e){await c.query('ROLLBACK');res.status(500).json({error:'status_update_failed'})}finally{c.release()}});
+app.post('/v1/devices/register',admin,async(req,res)=>{const {id,name,token_hash,metadata={}}=req.body;if(!id||!token_hash)return res.status(400).json({error:'id and token_hash required'});await pool.query(`INSERT INTO devices(id,name,token_hash,status,last_seen,metadata) VALUES($1,$2,$3,'online',now(),$4) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,token_hash=EXCLUDED.token_hash,status='online',last_seen=now(),metadata=EXCLUDED.metadata`,[id,name||id,token_hash,metadata]);res.json({ok:true})});
+// Endpoints consumidos pela aplicação LACOSTE AUTO.
+app.post('/v1/device/register',deviceScoped,async(req,res)=>{const {name,metadata={}}=req.body||{};const id=String(req.deviceId||'').trim();if(!id)return res.status(400).json({error:'device_id_required'});try{await pool.query(`UPDATE devices SET name=$2,status='online',last_seen=now(),metadata=COALESCE(metadata,'{}'::jsonb)||$3::jsonb,fcm_token=COALESCE(($3::jsonb)->>'fcmToken',fcm_token) WHERE id=$1`,[id,name||('VENDA AUTO '+id),metadata]);res.json({ok:true,device_id:id,registered:true,token_scope:'existing-device-token'})}catch(e){console.error('device register',e);res.status(500).json({error:'device_register_failed'})}});
+// Contrato nativo do UssdRemoteAgent integrado no LACOSTE AUTO.
+app.post('/devices/:deviceId/pull',deviceScoped,async(req,res)=>{
+  const deviceId=String(req.params.deviceId||req.deviceId||'').trim();
+  if(!deviceId) return res.status(400).json({ok:false,message:'deviceId obrigatório'});
+  // Aceita id com qualquer casing
+  const reg=await pool.query('SELECT id FROM devices WHERE lower(id)=lower($1)',[deviceId]);
+  if(!reg.rowCount) return res.status(403).json({ok:false,message:'device_not_registered'});
+  const canonicalId=reg.rows[0].id;
+  await pool.query("UPDATE devices SET status='online',last_seen=now() WHERE id=$1",[canonicalId]);
+  // ready:true é o caminho normal; se o body vier vazio, assume ready (app antigo)
+  const ready = req.body==null || req.body.ready===true || req.body.ready===undefined || req.body.ready==='true' || req.body.ready===1;
+  if(!ready) return res.json({job:null,pendingJobId:''});
+  const c=await pool.connect();
+  try{
+    await c.query('BEGIN');
+    const q=await c.query(
+      `SELECT o.*, gc.config AS group_config
+       FROM orders o
+       LEFT JOIN group_configs gc ON gc.group_id = o.bot_group_id
+       WHERE o.status IN ('queued','pending','paid')
+         AND (
+           lower(COALESCE(o.device_id,''))=lower($1)
+           OR lower(COALESCE(o.device_android_id,''))=lower($1)
+         )
+         AND (
+           o.bot_group_id IS NULL
+           OR EXISTS (
+             SELECT 1 FROM group_devices gd
+             WHERE gd.group_id=o.bot_group_id AND lower(gd.device_id)=lower($1)
+           )
+         )
+       ORDER BY o.created_at ASC
+       LIMIT 1
+       FOR UPDATE OF o SKIP LOCKED`,
+      [canonicalId]
+    );
+    if(!q.rowCount){ await c.query('COMMIT'); return res.json({job:null}); }
+    const o=q.rows[0];
+    let cfg=o.group_config||{};
+    if(typeof cfg==='string'){ try{cfg=JSON.parse(cfg);}catch{cfg={};} }
+    const payload=(typeof o.payload==='string'?JSON.parse(o.payload||'{}'):(o.payload||{}))||{};
+
+    // ---- STOCK ----
+    if(payload.stockAutomation===true || String(payload.tipo||o.type||'').toLowerCase()==='stock'){
+      const repetitions=Number(payload.stockRepetitions||o.quantity_mb||0);
+      const targetValue=String(payload.stockTarget||o.value_mt||'').trim();
+      if(!Number.isInteger(repetitions)||repetitions<1||repetitions>100||!/^[0-9]{1,8}$/.test(targetValue)){
+        await c.query('ROLLBACK');
+        return res.status(422).json({ok:false,message:'Parâmetros .stock inválidos.'});
+      }
+      let sim=Number(payload.simPreference ?? cfg.simPreference ?? 1);
+      if(![1,2].includes(sim)) sim=1;
+      const u=await c.query("UPDATE orders SET status='sent',updated_at=now(),device_id=COALESCE(device_id,$2),device_android_id=COALESCE(device_android_id,$2) WHERE id=$1 AND status IN ('queued','pending','paid') RETURNING id",[o.id,canonicalId]);
+      if(!u.rowCount){ await c.query('ROLLBACK'); return res.json({job:null}); }
+      await c.query("INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,'queued','sent','native-stock-agent',$2)",[o.id,{deviceId:canonicalId,sim,repetitions,targetValue}]).catch(()=>{});
+      await c.query('COMMIT');
+      return res.json({job:{jobId:o.id,type:'stock',sim,repetitions,targetValue}});
+    }
+
+    // ---- MEGAS / CREDITO ----
+    const tipo=String(o.type||payload.tipo||'megas').toLowerCase();
+    let ussdCode=String(payload.ussdCode||cfg.ussdCode||cfg.transferUssdCode||'').trim();
+    let steps=payload.steps||cfg.steps||[];
+    if(typeof steps==='string'){ try{steps=JSON.parse(steps);}catch{steps=[];} }
+    if(!Array.isArray(steps)) steps=[];
+
+    // Defaults iguais ao MozUssdFacade.sendManualTransfer / sendCreditTransfer
+    if(!ussdCode || !steps.length){
+      if(tipo==='credito'||tipo==='saldo'){
+        if(!ussdCode) ussdCode='*111#';
+        if(!steps.length) steps=['11','4','{{valorMT}}','{{numero}}'];
+      } else {
+        if(!ussdCode) ussdCode='*162#';
+        if(!steps.length) steps=['7','2','{{quantidadeMB}}','{{numero}}'];
+      }
+    }
+
+    const numero=String(o.number||o.destination||payload.numero||'').replace(/\D/g,'');
+    const mb=String(o.quantity_mb||payload.quantidadeMB||'');
+    const valor=String(o.value_mt||payload.valorMT||payload.valorPagamento||'');
+
+    steps=steps.map(x=>{
+      const raw=typeof x==='string'?x:String(x&&x.input!=null?x.input:'');
+      const input=raw
+        .replaceAll('{{numero}}',numero)
+        .replaceAll('{{quantidadeMB}}',mb)
+        .replaceAll('{{valorMT}}',valor)
+        .replaceAll('{{quantidade}}',mb);
+      if(typeof x==='string') return input;
+      const out={input};
+      if(x&&x.expect) out.expect=String(x.expect);
+      return out;
+    });
+
+    if(!ussdCode || !/^\*[0-9*#]+#$/.test(ussdCode) || !steps.length || steps.some(x=>!(typeof x==='string'?x:x.input||'').trim())){
+      // Não deixar o pedido preso: marca failed com motivo claro
+      await c.query("UPDATE orders SET status='failed',fail_reason=$2,updated_at=now() WHERE id=$1",[o.id,'USSD/passos inválidos no servidor']);
+      await c.query('COMMIT');
+      return res.json({job:null,pendingJobId:o.id,configurationRequired:true,message:'USSD/passos inválidos'});
+    }
+
+    // SIM: SEMPRE 1 ou 2. Nunca bloquear por falta de telemetria device_sims.
+    let sim=Number(payload.simPreference ?? cfg.simPreference ?? 1);
+    if(![1,2].includes(sim)) sim=1;
+
+    const u=await c.query(
+      "UPDATE orders SET status='sent',updated_at=now(),device_id=COALESCE(device_id,$2),device_android_id=COALESCE(device_android_id,$2) WHERE id=$1 AND status IN ('queued','pending','paid') RETURNING id",
+      [o.id,canonicalId]
+    );
+    if(!u.rowCount){ await c.query('ROLLBACK'); return res.json({job:null}); }
+    await c.query(
+      "INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,'queued','sent','native-remote-agent',$2)",
+      [o.id,{deviceId:canonicalId,sim,ussdCode,steps,numero,mb}]
+    ).catch(()=>{});
+    await c.query('COMMIT');
+    // Formato exacto que ClientesMbAgent espera
+    return res.json({
+      job:{
+        jobId:o.id,
+        type: tipo==='credito'||tipo==='saldo' ? 'credito' : 'megas',
+        ussdCode,
+        sim,
+        steps,
+        numero,
+        valorMT: Number(valor)||0,
+        quantidadeMB: Number(mb)||0
+      }
+    });
+  }catch(e){
+    try{await c.query('ROLLBACK');}catch(_){}
+    console.error('remote pull',e);
+    return res.status(500).json({ok:false,message:'remote_pull_failed:'+(e.message||e)});
+  }finally{c.release()}
+});
+app.post('/devices/:deviceId/result',deviceScoped,async(req,res)=>{const deviceId=String(req.params.deviceId||''),jobId=String(req.body?.jobId||'');if(!jobId)return res.status(400).json({ok:false,message:'jobId obrigatório'});const q=await pool.query('SELECT * FROM orders WHERE id=$1 AND lower(device_id)=lower($2)',[jobId,deviceId]);if(!q.rowCount)return res.status(404).json({ok:false,message:'job_not_assigned'});const state=String(req.body?.state||'').toUpperCase();const terminal=['COMPLETED','SUCCESS','FAILED','UNKNOWN','CANCELLED'].includes(state);if(!terminal){await pool.query('UPDATE orders SET result=$2,updated_at=now() WHERE id=$1',[jobId,req.body]);return res.json({ok:true,accepted:true,terminal:false})}const map={COMPLETED:'completed',SUCCESS:'completed',FAILED:'failed',UNKNOWN:'uncertain',CANCELLED:'cancelled'};const status=map[state];const c=await pool.connect();try{await c.query('BEGIN');const current=await c.query('SELECT status FROM orders WHERE id=$1 FOR UPDATE',[jobId]);if(!current.rowCount){await c.query('ROLLBACK');return res.sendStatus(404)}if(current.rows[0].status==='uncertain'||current.rows[0].status==='completed'||current.rows[0].status==='failed'||current.rows[0].status==='cancelled'){await c.query('COMMIT');return res.json({ok:true,accepted:true,duplicate:true,status:current.rows[0].status})}const old=current.rows[0].status;await c.query('UPDATE orders SET status=$2,result=$3,fail_reason=$4,updated_at=now() WHERE id=$1',[jobId,status,req.body,status==='failed'||status==='uncertain'?String(req.body.error||req.body.message||state):null]);await c.query('INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,$2,$3,$4,$5)',[jobId,old,status,'native-remote-agent',req.body]);const simSlot=Number(req.body?.simSlot);if([1,2].includes(simSlot)){const col=status==='completed'?'success_count':'failure_count';await c.query(`UPDATE device_sims SET ${col}=${col}+1,last_result=$3,reported_at=now() WHERE device_id=$1 AND slot=$2`,[deviceId,simSlot,status]);}if(status==='completed'){const ord=await c.query('SELECT quantity_mb,value_mt,payment_id,bot_group_id,type FROM orders WHERE id=$1',[jobId]);const mb=Number(ord.rows[0]?.quantity_mb||0);if(ord.rows[0]?.type!=='stock'&&mb>0){const pack=await c.query('SELECT profit_mt FROM profit_packages WHERE mb=$1',[mb]);if(pack.rowCount&&Number(pack.rows[0].profit_mt)>0){await c.query(`INSERT INTO profit_entries(id,order_id,device_id,group_id,package_mb,profit_mt,amount_mt,reference) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(order_id) DO NOTHING`,['profit_'+jobId,jobId,deviceId,ord.rows[0].bot_group_id||null,mb,pack.rows[0].profit_mt,ord.rows[0].value_mt||0,ord.rows[0].payment_id||null]);}}}await c.query('COMMIT');return res.json({ok:true,accepted:true,terminal:true,status})}catch(e){await c.query('ROLLBACK');return res.status(500).json({ok:false,message:'remote_result_failed'})}finally{c.release()}});
+app.post('/v1/admin/groups/:groupId/automation',admin,async(req,res)=>{const {ussdCode,steps,simPreference}=req.body||{};const code=String(ussdCode||'').trim();if(!/^\*[0-9*#]+#$/.test(code)||!Array.isArray(steps)||!steps.length||steps.length>30)return res.status(400).json({ok:false,message:'Código USSD ou passos inválidos'});const clean=steps.map(x=>typeof x==='string'?x:{input:String(x?.input||''),...(x?.expect?{expect:String(x.expect)}:{})});if(clean.some(x=>typeof x==='string'?!x.trim():!x.input.trim()))return res.status(400).json({ok:false,message:'Cada passo precisa de input'});const sim=Number(simPreference||1);if(![0,1,2].includes(sim))return res.status(400).json({ok:false,message:'SIM deve ser automático, 1 ou 2'});await pool.query(`INSERT INTO group_configs(group_id,config) VALUES($1,$2) ON CONFLICT(group_id) DO UPDATE SET config=group_configs.config||EXCLUDED.config,updated_at=now()`,[req.params.groupId,{ussdCode:code,steps:clean,simPreference:sim}]);res.json({ok:true,group_id:req.params.groupId,ussdCode:code,steps:clean.length,simPreference:sim})});
+app.post('/v1/device/sims/report',deviceScoped,async(req,res)=>{const id=String(req.body?.device_id||'');const sims=Array.isArray(req.body?.sims)?req.body.sims:[];if(!id||!sims.length)return res.status(400).json({ok:false,message:'device_id e sims obrigatórios'});const registered=await pool.query('SELECT id FROM devices WHERE id=$1',[id]);if(!registered.rowCount)return res.status(403).json({ok:false,message:'device_not_registered'});for(const sim of sims){const slot=Number(sim.slot),balance=sim.balance_mb==null?null:Number(sim.balance_mb),remaining=sim.daily_remaining==null?null:Number(sim.daily_remaining);if(![1,2].includes(slot)|| (balance!==null&&(!Number.isFinite(balance)||balance<0)) || (remaining!==null&&(!Number.isFinite(remaining)||remaining<0)))return res.status(400).json({ok:false,message:'SIM telemetry inválida'});await pool.query(`INSERT INTO device_sims(device_id,slot,subscription_id,carrier,available,balance_mb,daily_remaining,reported_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()) ON CONFLICT(device_id,slot) DO UPDATE SET subscription_id=EXCLUDED.subscription_id,carrier=EXCLUDED.carrier,available=EXCLUDED.available,balance_mb=EXCLUDED.balance_mb,daily_remaining=EXCLUDED.daily_remaining,reported_at=now()`,[id,slot,sim.subscription_id||null,String(sim.carrier||''),sim.available!==false,balance,remaining]);}res.json({ok:true,reported:sims.length})});
+app.post('/v1/device/license/request',deviceScoped,async(req,res)=>{const id=String(req.body?.device_id||'').trim(),key=String(req.body?.license_key||'').trim().toUpperCase(),model=String(req.body?.model||'').trim(),role=String(req.body?.device_role||'auto').toLowerCase()==='verification'?'verification':'auto';if(!id||!key)return res.status(400).json({ok:false,message:'device_id e license_key obrigatórios'});const exists=await pool.query('SELECT id FROM devices WHERE id=$1',[id]);if(!exists.rowCount)return res.status(403).json({ok:false,message:'Regista primeiro o dispositivo'});const active=await pool.query("SELECT * FROM license_requests WHERE license_key=$1 AND android_id=$2 AND status='approved' AND expires_at>now() ORDER BY requested_at DESC LIMIT 1",[key,id]);if(active.rowCount)return res.json({ok:true,status:'approved',requestId:active.rows[0].id,expiresAt:active.rows[0].expires_at,slot:(await pool.query('SELECT slot FROM devices WHERE id=$1',[id])).rows[0]?.slot||null});const prior=await pool.query("SELECT id,status FROM license_requests WHERE license_key=$1 AND android_id=$2 AND status='pending' ORDER BY requested_at DESC LIMIT 1",[key,id]);if(prior.rowCount)return res.json({ok:true,status:'pending',requestId:prior.rows[0].id,duplicate:true});const count=await pool.query("SELECT (SELECT count(*) FROM devices WHERE license_key=$1 AND status='active' AND license_expires_at>now())+(SELECT count(*) FROM license_requests WHERE license_key=$1 AND status='pending') AS n",[key]);if(Number(count.rows[0].n)>=20)return res.status(409).json({ok:false,message:'Este aluguer atingiu o limite de 20 dispositivos'});const rid='LIC-'+crypto.randomUUID();await pool.query("INSERT INTO license_requests(id,license_key,android_id,model,status,device_role) VALUES($1,$2,$3,$4,'pending',$5)",[rid,key,id,model,role]);await pool.query("UPDATE devices SET license_key=$2,license_request_id=$3,license_expires_at=NULL WHERE id=$1",[id,key,rid]);res.status(201).json({ok:true,status:'pending',requestId:rid,message:'Pedido de aluguer enviado para aprovação.'})});
+app.get('/v1/device/license/status',deviceScoped,async(req,res)=>{const id=String(req.query.device_id||'');if(!id)return res.status(400).json({ok:false,message:'device_id obrigatório'});const q=await pool.query('SELECT id,license_key,status,days,requested_at,approved_at,expires_at,rejection_reason,device_role FROM license_requests WHERE android_id=$1 ORDER BY requested_at DESC LIMIT 1',[id]);if(!q.rowCount)return res.json({ok:true,status:'not_registered'});const r=q.rows[0];if(r.status==='approved'&&r.expires_at&&new Date(r.expires_at)<=new Date()){await pool.query("UPDATE license_requests SET status='expired' WHERE id=$1",[r.id]);return res.json({ok:true,status:'expired',requestId:r.id})}res.json({ok:true,license:r})});
+app.post('/v1/device/heartbeat',deviceScoped,async(req,res)=>{const id=String(req.body?.device_id||'');if(!id)return res.status(400).json({error:'device_id_required'});const r=await pool.query(`UPDATE devices SET status='online',last_seen=now() WHERE id=$1 RETURNING id,status,last_seen`,[id]);if(!r.rowCount)return res.status(404).json({error:'device_not_registered'});res.json({ok:true,device:r.rows[0]})});
+app.post('/v1/device/fcm',deviceScoped,async(req,res)=>{const id=String(req.body?.device_id||''),fcmToken=String(req.body?.fcm_token||'');if(!id||!fcmToken)return res.status(400).json({ok:false,message:'device_id e fcm_token obrigatórios'});const r=await pool.query("UPDATE devices SET fcm_token=$2,last_seen=now(),status='online' WHERE lower(id)=lower($1) RETURNING id",[id,fcmToken]);if(!r.rowCount)return res.status(404).json({ok:false,message:'device_not_registered'});res.json({ok:true,device_id:id,fcm_registered:true})});
+app.get('/v1/device/profile',deviceScoped,async(req,res)=>{const id=String(req.query.device_id||'');if(!id)return res.status(400).json({error:'device_id_required'});const r=await pool.query('SELECT id,name,status,last_seen,metadata FROM devices WHERE id=$1',[id]);if(!r.rowCount)return res.status(404).json({error:'device_not_registered'});res.json({device:r.rows[0]})});
+app.get('/v1/device/history/:phone',deviceScoped,async(req,res)=>{const r=await pool.query('SELECT id,package_code,amount,status,created_at,result FROM orders WHERE (customer_phone=$1 OR destination=$1) AND (device_id=$2 OR device_android_id=$2) ORDER BY created_at DESC LIMIT 100',[req.params.phone,req.deviceId]);res.json({orders:r.rows})});
+app.get('/v1/device/receipts/:reference',deviceScoped,async(req,res)=>{const ref=String(req.params.reference||'').replace(/\s+/g,'').trim();if(!ref)return res.status(400).json({ok:false,message:'ID obrigatório'});const q=await pool.query(`SELECT pv.expected_payment_id AS id,pv.expected_amount AS amount,pv.sms_sender AS sender,pv.provider,pv.status,pv.received_at,pv.verified_at,pv.created_at,o.status AS order_status FROM payment_verifications pv JOIN orders o ON o.id=pv.order_id WHERE (o.device_id=$2 OR o.device_android_id=$2) AND upper(replace(pv.expected_payment_id,'.',''))=upper(replace($1,'.','')) ORDER BY pv.created_at DESC LIMIT 1`,[ref,req.deviceId]);if(!q.rowCount)return res.status(404).json({ok:false,message:'Comprovativo não encontrado'});const r=q.rows[0];res.json({ok:true,receipt:{id:r.id,amount:Number(r.amount),sender:r.sender||'',provider:r.provider||r.expected_provider||'',status:r.status==='verified'?'confirmado':'pendente',orderStatus:r.order_status,date:r.received_at||r.created_at,verifiedAt:r.verified_at}})});
+app.get('/v1/device/orders',deviceScoped,async(req,res)=>{const id=String(req.query.device_id||'');if(!id)return res.status(400).json({error:'device_id_required'});const r=await pool.query("SELECT id,customer_phone,destination,package_code,amount,status,created_at,updated_at,number,quantity_mb,value_mt,source,fail_reason,payment_id,part_number,total_parts FROM orders WHERE (device_id=$1 OR device_android_id=$1) ORDER BY created_at DESC LIMIT 100",[id]);res.json({orders:r.rows})});
+app.get('/v1/device/profits',deviceScoped,async(req,res)=>{try{const id=req.deviceId;const packages=await pool.query('SELECT mb,profit_mt AS mt,updated_at FROM profit_packages ORDER BY mb');const entries=await pool.query("SELECT package_mb AS mb,profit_mt AS v,created_at AS d,amount_mt,reference FROM profit_entries WHERE device_id=$1 AND created_at>=now()-interval '7 days' ORDER BY created_at",[id]);const today=await pool.query("SELECT COALESCE(SUM(profit_mt),0) AS total FROM profit_entries WHERE device_id=$1 AND (created_at AT TIME ZONE 'Africa/Maputo')::date=(now() AT TIME ZONE 'Africa/Maputo')::date",[id]);const orders=await pool.query("SELECT COUNT(*)::int AS count,COALESCE(SUM(value_mt),0) AS revenue FROM orders WHERE (device_id=$1 OR device_android_id=$1) AND (created_at AT TIME ZONE 'Africa/Maputo')::date=(now() AT TIME ZONE 'Africa/Maputo')::date",[id]);const days=await pool.query("SELECT to_char((created_at AT TIME ZONE 'Africa/Maputo')::date,'DD/MM') AS l,COALESCE(SUM(profit_mt),0) AS v FROM profit_entries WHERE device_id=$1 AND created_at>=now()-interval '7 days' GROUP BY (created_at AT TIME ZONE 'Africa/Maputo')::date ORDER BY (created_at AT TIME ZONE 'Africa/Maputo')::date",[id]);res.json({ok:true,today:Number(today.rows[0]?.total||0),series:days.rows.map(x=>({l:x.l,v:Number(x.v)})),packages:packages.rows.map(x=>({mb:Number(x.mb),mt:Number(x.mt)})),entries:entries.rows,ordersToday:Number(orders.rows[0]?.count||0),revenueToday:Number(orders.rows[0]?.revenue||0)});}catch(e){console.error('device profits',e);res.status(500).json({ok:false,message:'Não foi possível carregar lucros.'})}});
+app.post('/v1/device/profit-config',deviceScoped,async(req,res)=>{const mb=Number(req.body?.mb),profitMt=Number(req.body?.profitMt);if(!Number.isInteger(mb)||mb<=0||!Number.isFinite(profitMt)||profitMt<0)return res.status(400).json({ok:false,message:'MB inteiro positivo e lucro não negativo são obrigatórios.'});try{await pool.query('INSERT INTO profit_packages(mb,profit_mt,updated_at) VALUES($1,$2,now()) ON CONFLICT(mb) DO UPDATE SET profit_mt=EXCLUDED.profit_mt,updated_at=now()',[mb,profitMt]);res.json({ok:true,mb,profitMt,message:'Margem guardada na API.'});}catch(e){console.error('profit config',e);res.status(500).json({ok:false,message:'Falha ao guardar margem.'})}});
+app.get('/v1/devices',admin,async(_q,s)=>{const r=await pool.query('SELECT id,name,status,last_seen,metadata,license_key,license_expires_at,slot FROM devices ORDER BY last_seen DESC NULLS LAST');s.json({devices:r.rows})});
+app.get('/v1/tasks/next',deviceScoped,async(_req,res)=>res.status(410).json({error:'use_native_remote_agent',message:'Apenas o UssdRemoteAgent pode reservar tarefas.'}));
+app.post('/v1/tasks/:id/result',deviceScoped,async(req,res)=>{const {status,result,device_id}=req.body;if(!device_id)return res.status(400).json({error:'device_id_required'});if(!['received','running','completed','failed','uncertain'].includes(status))return res.status(400).json({error:'invalid_result_status'});const c=await pool.connect();try{await c.query('BEGIN');const r=await c.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE',[req.params.id]);if(!r.rowCount){await c.query('ROLLBACK');return res.sendStatus(404)}const old=r.rows[0];if(old.device_id!==device_id){await c.query('ROLLBACK');return res.status(403).json({error:'task_not_assigned_to_device'})}if(!canTransition(old.status,status)){await c.query('ROLLBACK');return res.status(409).json({error:'invalid_transition',from:old.status,to:status})}const u=await c.query('UPDATE orders SET status=$2,result=$3,updated_at=now() WHERE id=$1 RETURNING *',[req.params.id,status,result||{}]);await c.query('INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,$2,$3,$4,$5)',[req.params.id,old.status,status,'device',result||{}]);await c.query('COMMIT');res.json({order:u.rows[0]})}catch(e){await c.query('ROLLBACK');res.status(500).json({error:'result_failed'})}finally{c.release()}});
+app.post('/v1/payments/record',bot,async(req,res)=>{const {order_id,reference,amount,proof={}}=req.body;if(!order_id||!reference||amount==null)return res.status(400).json({error:'missing_fields'});try{const r=await pool.query("INSERT INTO payments(order_id,reference,amount,status,proof) VALUES($1,$2,$3,'pending',$4) RETURNING *",[order_id,reference,amount,proof]);res.status(201).json({payment:r.rows[0],message:'Payment is pending verification; proof is not confirmation.'})}catch(e){if(e.code==='23505')return res.status(409).json({error:'duplicate_reference'});res.status(500).json({error:'payment_record_failed'})}});
+app.post('/v1/payments/:id/confirm',admin,async(req,res)=>{const c=await pool.connect();try{await c.query('BEGIN');const p=await c.query("SELECT * FROM payments WHERE id=$1 FOR UPDATE",[req.params.id]);if(!p.rowCount){await c.query('ROLLBACK');return res.sendStatus(404)}if(p.rows[0].status!=='pending'){await c.query('ROLLBACK');return res.status(409).json({error:'payment_not_pending'})}const o=await c.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE',[p.rows[0].order_id]);if(!o.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'order_not_found'})}await c.query("UPDATE payments SET status='confirmed' WHERE id=$1",[req.params.id]);if(canTransition(o.rows[0].status,'paid')){await c.query("UPDATE orders SET status='paid',updated_at=now() WHERE id=$1",[o.rows[0].id]);await c.query("INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,$2,'paid','admin-payment-confirmation',$3)",[o.rows[0].id,o.rows[0].status,{payment_id:p.rows[0].id,reference:p.rows[0].reference}])}await c.query('COMMIT');res.json({ok:true,payment_status:'confirmed',order_id:o.rows[0].id,order_status:canTransition(o.rows[0].status,'paid')?'paid':o.rows[0].status})}catch(e){await c.query('ROLLBACK');res.status(500).json({error:'payment_confirmation_failed'})}finally{c.release()}});
+app.get('/v1/history/:phone',bot,async(req,res)=>{const r=await pool.query('SELECT id,package_code,amount,status,created_at,result FROM orders WHERE customer_phone=$1 ORDER BY created_at DESC LIMIT 100',[req.params.phone]);res.json({orders:r.rows})});
+app.post('/v1/orders/:id/queue',admin,async(req,res)=>{const r=await pool.query("UPDATE orders SET status='queued',updated_at=now() WHERE id=$1 AND status='paid' RETURNING *",[req.params.id]);if(!r.rowCount)return res.status(409).json({error:'order_not_paid_or_missing'});res.json({order:r.rows[0]})});
+app.get('/v1/admin/metrics',admin,async(_q,s)=>{const r=await pool.query('SELECT status,count(*)::int AS count FROM orders GROUP BY status');s.json({orders:r.rows})});
+
+// Compatibilidade com o contrato usado pelo sistemaVendas.js original.
+// Mantém os nomes/payloads comerciais e traduz para o modelo PostgreSQL.
+const legacy = express.Router();
+legacy.use(legacyBot);
+legacy.post('/pedido/criar', async (req,res)=>{
+  const b=req.body||{}; const isStock=String(b.tipo||'').toLowerCase()==='stock'||b.stockAutomation===true; const phone=String(b.remetente||b.numero||'stock').replace(/[^0-9+]/g,'')||'unknown';
+  const dest=String(b.numero||'').replace(/[^0-9+]/g,''); if(!dest&&!isStock) return res.status(400).json({ok:false,message:'Número de destino inválido.'});
+  const key=String(b.pagamentoId||crypto.randomUUID())+'-'+crypto.createHash('sha1').update(String(b.groupId||'')+'|'+dest+'|'+String(b.quantidadeMB||b.valorMT||0)).digest('hex').slice(0,12);
+  try { const id=crypto.randomUUID(); const amount=Number(b.valorPagamento||b.valorMT||0)||null;
+    let status=['normal','manual'].includes(String(b.modoPagamento||'').toLowerCase())?'queued':'payment_pending';let deviceId=null;let simPref=Number(b.simPreference||1);const gd=await pool.query('SELECT device_id FROM group_devices WHERE group_id=$1',[String(b.groupId||'')]);if(gd.rowCount)deviceId=gd.rows[0].device_id;
+    try{const gc=await pool.query("SELECT config->>'simPreference' AS sim FROM group_configs WHERE group_id=$1",[String(b.groupId||'')]);if(gc.rowCount&&gc.rows[0].sim){const s=Number(gc.rows[0].sim);if([1,2].includes(s))simPref=s;}}catch(_){}
+    if(![1,2].includes(simPref))simPref=1;b.simPreference=simPref;
+    // Pedidos que precisam do telefone exigem dispositivo associado ao grupo
+    const needsDevice = status==='queued' || String(b.tipo||'').toLowerCase()==='stock' || b.stockAutomation===true;
+    if(needsDevice && !deviceId){
+      return res.status(409).json({ok:false,message:'Nenhum dispositivo associado a este grupo. Use .associardispositivo ANDROID_ID SIM (ex: .associardispositivo 087ad7a62e325d4c 1) depois de o app mostrar o Android ID.'});
+    }
+
+    if(b.smsVerificationActive===true){const cfg=await pool.query('SELECT verification_enabled,sms_device_id,mode FROM payment_verification_configs WHERE group_id=$1',[String(b.groupId||'')]);if(!cfg.rowCount||!cfg.rows[0].verification_enabled||!cfg.rows[0].sms_device_id||normProvider(cfg.rows[0].mode)==='off')return res.status(409).json({ok:false,message:'Verificação SMS ativa no grupo, mas falta associar um dispositivo SMS LACOSTE AUTO ativo. Pedido não foi liberado.'});status='waiting_verification';}
+    const q=await pool.query(`INSERT INTO orders(id,customer_phone,destination,package_code,amount,status,idempotency_key,payload,number,quantity_mb,value_mt,payment_id,type,source,device_id,device_android_id,bot_group_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$3,$9,$5,$10,$11,'whatsapp',$12,$12,$13) ON CONFLICT(idempotency_key) DO NOTHING RETURNING *`,[id,phone,dest,b.tipo==='credito'?'credito':String(b.quantidadeLabel||`${b.quantidadeMB||0}MB`),amount,status,key,{...b,legacy:true},Number(b.quantidadeMB)||0,b.pagamentoId||null,b.tipo||'megas',deviceId,String(b.groupId||'')]);
+    let order=q.rows[0];if(!order){const old=await pool.query('SELECT * FROM orders WHERE idempotency_key=$1',[key]);order=old.rows[0];}
+    if(q.rowCount){await pool.query('INSERT INTO order_events(order_id,new_status,source,detail) VALUES($1,$2,$3,$4)',[order.id,order.status,'legacy-bot',b]);if(order.status==='queued'&&deviceId){try{await notifyDevice(deviceId,{type:'NEW_ORDER',pedidoId:order.id});}catch(_){}}if(status==='waiting_verification'){const cfg=(await pool.query('SELECT sms_device_id,mode FROM payment_verification_configs WHERE group_id=$1',[String(b.groupId||'')])).rows[0];const ref=String(b.referenciaBase||b.pagamentoId||'').trim();const val=Number(b.valorPagamento||b.valorMT||0);if(!ref||!val){await pool.query('DELETE FROM orders WHERE id=$1',[order.id]);return res.status(400).json({ok:false,message:'Referência e valor são obrigatórios para verificação SMS.'});}await pool.query(`INSERT INTO payment_verifications(id,order_id,group_id,reference,expected_provider,expected_payment_id,amount_mt,expected_amount,expires_at,sms_device_id) VALUES($1,$2,$3,$4,$5,$4,$6,$6,now()+interval '10 minutes',$7)`,[crypto.randomUUID(),order.id,String(b.groupId||''),ref,normProvider(cfg.mode),val,cfg.sms_device_id]);const matched=await pool.query(`SELECT id,provider,sms_text,sms_sender FROM verification_inbox WHERE matched_at IS NULL AND expires_at>now() AND upper(replace(payment_id,'.',''))=upper(replace($1,'.','')) AND abs(amount_mt-$2)<0.05 AND (provider=$3 OR $3='todos') ORDER BY received_at LIMIT 1`,[ref,val,normProvider(cfg.mode)]);if(matched.rowCount){await pool.query(`UPDATE payment_verifications SET status='verified',provider=$2,sms_text=$3,sms_sender=$4,received_at=now(),verified_at=now() WHERE order_id=$1`,[order.id,matched.rows[0].provider,matched.rows[0].sms_text,matched.rows[0].sms_sender]);await pool.query("UPDATE orders SET status='queued',source='sms-venda-auto' WHERE id=$1",[order.id]);await pool.query('UPDATE verification_inbox SET matched_at=now() WHERE id=$1',[matched.rows[0].id]);order.status='queued';await notifyDevice(deviceId,{type:'NEW_ORDER',pedidoId:order.id,paymentVerified:'true'});}}}
+    const payloadOut = order.payload || {};
+    const mbOut = Number(order.quantity_mb || payloadOut.quantidadeMB || 0) || 0;
+    const statusPt = {queued:'em fila',sent:'enviado ao telefone',received:'recebido',running:'em processamento',payment_pending:'à espera de pagamento',paid:'pago',completed:'concluído',failed:'falhou',cancelled:'cancelado',uncertain:'resultado incerto',waiting_verification:'à espera de SMS',pending:'em fila'};
+    res.status(q.rowCount?201:200).json({
+      ok:true,
+      pedidoId:order.id,
+      order:{...order, quantidadeMB: mbOut, numero: order.destination || order.number, statusLabel: statusPt[order.status]||order.status},
+      status:order.status,
+      statusLabel: statusPt[order.status]||order.status,
+      quantidadeMB: mbOut,
+      numero: order.destination || order.number || '',
+      duplicate:!q.rowCount
+    });
+  } catch(e){ console.error('pedido criar', e); res.status(500).json({ok:false,message:'Falha ao criar pedido: '+(e.message||'erro')})}
+});
+legacy.post('/pedido/status',async(req,res)=>{
+  await expirePayments();
+  const {pedidoId}=req.body||{};
+  const q=await pool.query('SELECT * FROM orders WHERE id=$1',[pedidoId]);
+  if(!q.rowCount)return res.status(404).json({ok:false,message:'Pedido não encontrado.'});
+  const o=q.rows[0]; const payload=o.payload||{};
+  const mb=Number(o.quantity_mb||payload.quantidadeMB||0)||0;
+  const statusPt={queued:'em fila',sent:'enviado ao telefone',received:'recebido',running:'em processamento',payment_pending:'à espera de pagamento',paid:'pago',completed:'concluído',failed:'falhou',cancelled:'cancelado',uncertain:'resultado incerto',waiting_verification:'à espera de SMS'};
+  const pedido={...o,pedidoId:o.id,numero:o.destination||o.number||'',quantidadeMB:mb,statusLabel:statusPt[o.status]||o.status};
+  res.json({ok:true,pedido,status:o.status,statusLabel:statusPt[o.status]||o.status,pedidoId:o.id});
+});
+legacy.post('/pedidos/fila',async(req,res)=>{
+  const statusPt={queued:'em fila',sent:'enviado ao telefone',received:'recebido',running:'em processamento',payment_pending:'à espera de pagamento',paid:'pago',completed:'concluído',failed:'falhou',cancelled:'cancelado',uncertain:'resultado incerto',waiting_verification:'à espera de SMS'};
+  const q=await pool.query("SELECT * FROM orders WHERE status IN ('paid','queued','sent','received','running','payment_pending','waiting_verification') AND ($1::text IS NULL OR payload->>'groupId'=$1 OR bot_group_id=$1) ORDER BY created_at DESC LIMIT 200",[req.body?.groupId||null]);
+  res.json({ok:true,pedidos:q.rows.map(o=>{
+    const payload=o.payload||{};
+    const mb=Number(o.quantity_mb||payload.quantidadeMB||0)||0;
+    return {
+      ...o,
+      pedidoId:o.id,
+      numero:o.destination||o.number||payload.numero||'',
+      quantidadeMB:mb,
+      quantidadeLabel:o.package_code||payload.quantidadeLabel||(mb?mb+'MB':''),
+      status:o.status,
+      statusLabel:statusPt[o.status]||o.status,
+      tipo:o.type||payload.tipo||'megas'
+    };
+  })});
+});
+legacy.post('/pedido/cancelar',async(req,res)=>{const {pedidoId}=req.body||{};const c=await pool.connect();try{await c.query('BEGIN');const q=await c.query('SELECT * FROM orders WHERE id=$1 FOR UPDATE',[pedidoId]);if(!q.rowCount){await c.query('ROLLBACK');return res.status(404).json({ok:false,message:'Pedido não encontrado.'})}if(!canTransition(q.rows[0].status,'cancelled')){await c.query('ROLLBACK');return res.status(409).json({ok:false,message:'Este pedido já não pode ser cancelado.'})}await c.query("UPDATE orders SET status='cancelled',updated_at=now() WHERE id=$1",[pedidoId]);await c.query("INSERT INTO order_events(order_id,old_status,new_status,source) VALUES($1,$2,'cancelled','legacy-bot')",[pedidoId,q.rows[0].status]);await c.query('COMMIT');res.json({ok:true,message:'Pedido cancelado.'})}catch(e){await c.query('ROLLBACK');res.status(500).json({ok:false,message:'Falha ao cancelar.'})}finally{c.release()}});
+legacy.post('/grupo/config',async(req,res)=>{const {groupId,...config}=req.body||{};if(!groupId)return res.status(400).json({ok:false,message:'groupId obrigatório'});await pool.query(`INSERT INTO group_configs(group_id,config) VALUES($1,$2) ON CONFLICT(group_id) DO UPDATE SET config=group_configs.config||EXCLUDED.config,updated_at=now()`,[groupId,config]);if(config.smsVerificationActive!==undefined){const mode=normProvider(config.smsProvider);let smsDeviceId=null;if(config.smsVerificationActive){const gd=await pool.query('SELECT device_id FROM group_devices WHERE group_id=$1',[groupId]);if(!gd.rowCount)return res.status(409).json({ok:false,message:'Associe primeiro um dispositivo LACOSTE AUTO ao grupo.'});const sd=await pool.query("SELECT id FROM sms_devices WHERE mb_android_id=$1 AND status='active' ORDER BY last_seen DESC NULLS LAST LIMIT 1",[gd.rows[0].device_id]);if(sd.rowCount)smsDeviceId=sd.rows[0].id;}await pool.query(`INSERT INTO payment_verification_configs(group_id,mode,verification_enabled,sms_device_id) VALUES($1,$2,$3,$4) ON CONFLICT(group_id) DO UPDATE SET mode=EXCLUDED.mode,verification_enabled=EXCLUDED.verification_enabled,sms_device_id=EXCLUDED.sms_device_id,updated_at=now()`,[groupId,mode,config.smsVerificationActive===true,smsDeviceId]);}res.json({ok:true,smsDeviceBound:!!smsDeviceId,message:config.smsVerificationActive===true&&!smsDeviceId?'Verificação ativada; o token será associado automaticamente quando o SMS nativo deste LACOSTE AUTO for registado.':''})});
+legacy.post('/grupo/dispositivo/associar',async(req,res)=>{
+  const groupId=String(req.body?.groupId||'').trim();
+  const androidId=String(req.body?.androidId||'').trim().toLowerCase();
+  let days=Number(req.body?.days);
+  let sim=req.body?.sim!=null?Number(req.body.sim):null;
+  if(!Number.isFinite(days)||days<1){
+    if(sim==null && (days===1||days===2)){ sim=days; days=7; }
+    else days=7;
+  }
+  days=Math.max(1,Math.min(3650,Math.floor(days)));
+  if(sim!=null){ sim=Number(sim); if(![1,2].includes(sim)) sim=1; }
+  else sim=1;
+  if(!groupId||!androidId) return res.status(400).json({ok:false,message:'groupId e androidId são obrigatórios'});
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    let d=await client.query('SELECT id,status,slot FROM devices WHERE lower(id)=lower($1::text) FOR UPDATE',[androidId]);
+    if(!d.rowCount){
+      const placeholder=crypto.randomBytes(32).toString('hex');
+      const hash0=crypto.createHash('sha256').update(placeholder).digest('hex');
+      await client.query(
+        `INSERT INTO devices(id,name,token_hash,status,last_seen,metadata)
+         VALUES($1::text,$2::text,$3::text,'pending',now(),$4::jsonb) ON CONFLICT(id) DO NOTHING`,
+        [androidId,'LACOSTE AUTO '+androidId,hash0,JSON.stringify({platform:'android',app:'LACOSTE AUTO',source:'bot-associar'})]
+      );
+      d=await client.query('SELECT id,status,slot FROM devices WHERE lower(id)=lower($1::text) FOR UPDATE',[androidId]);
+      if(!d.rowCount){
+        await client.query('ROLLBACK');
+        return res.status(404).json({ok:false,message:'ID não registado. Peça ao cliente para abrir o app e copiar o ID.'});
+      }
+    }
+    const deviceId=String(d.rows[0].id);
+    const token=crypto.randomBytes(32).toString('hex');
+    const hash=crypto.createHash('sha256').update(token).digest('hex');
+    const expires=new Date(Date.now()+days*86400000);
+    const licenseId='RENT-'+crypto.randomUUID();
+    await client.query(
+      `UPDATE license_requests SET status='expired',
+        rejection_reason=COALESCE(rejection_reason,'substituido_por_nova_associacao')
+       WHERE android_id=$1::text AND status IN ('approved','pending')`,
+      [deviceId]
+    );
+    await client.query(
+      `INSERT INTO license_requests(id,license_key,android_id,model,status,days,approved_at,expires_at,device_role,group_id,device_token)
+       VALUES($1::text,$2::text,$3::text,'Android','approved',$4::int,now(),$5::timestamptz,'auto',$6::text,$7::text)`,
+      [licenseId,'LACOSTE-GROUP-'+groupId,deviceId,days,expires,groupId,token]
+    );
+    await client.query(
+      `UPDATE devices SET
+         token_hash=$2::text,
+         status='active',
+         license_key=$3::text,
+         license_expires_at=$4::timestamptz,
+         license_request_id=$5::text,
+         device_role='transfer',
+         slot=COALESCE(slot,1),
+         device_token=$6::text,
+         last_seen=now()
+       WHERE id=$1::text`,
+      [deviceId,hash,'LACOSTE-GROUP-'+groupId,expires,licenseId,token]
+    );
+    await client.query(
+      `INSERT INTO group_devices(group_id,device_id) VALUES($1::text,$2::text)
+       ON CONFLICT(group_id) DO UPDATE SET device_id=EXCLUDED.device_id,updated_at=now()`,
+      [groupId,deviceId]
+    );
+    // $3 era androidId dentro de jsonb_build_object sem cast → erro Postgres
+    await client.query(
+      `INSERT INTO group_configs(group_id,config)
+       VALUES($1::text, jsonb_build_object('simPreference',$2::text,'androidId',$3::text))
+       ON CONFLICT(group_id) DO UPDATE SET
+         config=group_configs.config || jsonb_build_object('simPreference',$2::text,'androidId',$3::text),
+         updated_at=now()`,
+      [groupId,String(sim),deviceId]
+    );
+    const sd=await client.query(
+      `SELECT id FROM sms_devices WHERE mb_android_id=$1::text AND status='active'
+       ORDER BY last_seen DESC NULLS LAST LIMIT 1`,
+      [deviceId]
+    );
+    await client.query(
+      `UPDATE payment_verification_configs SET sms_device_id=$2::text,updated_at=now() WHERE group_id=$1::text`,
+      [groupId, sd.rows[0]?.id || null]
+    );
+    await client.query('COMMIT');
+    res.json({
+      ok:true,
+      androidId:deviceId,
+      groupId,
+      days,
+      expiresAt:expires.toISOString(),
+      deviceToken:token,
+      slot:d.rows[0].slot||1,
+      sim,
+      smsDeviceBound:!!sd.rowCount,
+      status:'pending_activation'
+    });
+  }catch(e){
+    try{await client.query('ROLLBACK');}catch(_){}
+    console.error('associate device',e);
+    res.status(500).json({ok:false,message:'Falha ao associar dispositivo: '+(e.message||'erro')});
+  }finally{client.release()}
+});
+legacy.post('/grupo/dispositivo/status',
+async(req,res)=>{
+  const groupId=String(req.body?.groupId||'').trim();
+  if(!groupId) return res.status(400).json({ok:false,message:'groupId obrigatório'});
+  const q=await pool.query(`
+    SELECT gd.group_id, gd.device_id AS android_id, gd.device_id, d.name, d.status, d.slot,
+           d.last_seen, d.license_expires_at, d.fcm_token,
+           (d.fcm_token IS NOT NULL AND d.fcm_token<>'') AS push_configurado,
+           COALESCE((SELECT config->>'simPreference' FROM group_configs WHERE group_id=$1), '1') AS sim
+    FROM group_devices gd
+    JOIN devices d ON d.id=gd.device_id
+    WHERE gd.group_id=$1
+    LIMIT 1
+  `,[groupId]);
+  if(!q.rowCount){
+    return res.json({ok:true,registado:false,associado:false,grupo:null,dispositivo:null});
+  }
+  const g=q.rows[0];
+  // Compatível com sistemaVendas.js (registado/grupo) e clientes legados (associado/dispositivo)
+  return res.json({
+    ok:true,
+    registado:true,
+    associado:true,
+    grupo:{
+      group_id:g.group_id,
+      android_id:g.android_id,
+      device_id:g.device_id,
+      name:g.name,
+      status:g.status,
+      slot:g.slot,
+      last_seen:g.last_seen,
+      license_expires_at:g.license_expires_at,
+      push_configurado:!!g.push_configurado,
+      sim:g.sim
+    },
+    dispositivo:g
+  });
+});
+legacy.post('/grupo/dispositivo/remover',async(req,res)=>{const groupId=req.body?.groupId;await pool.query('DELETE FROM group_devices WHERE group_id=$1',[groupId]);await pool.query('UPDATE payment_verification_configs SET sms_device_id=NULL,updated_at=now() WHERE group_id=$1',[groupId]);res.json({ok:true})});
+legacy.post('/dispositivos/listar',async(_req,res)=>{const q=await pool.query('SELECT id,name,status,last_seen,metadata,license_key,license_expires_at,slot FROM devices ORDER BY last_seen DESC NULLS LAST');res.json({ok:true,dispositivos:q.rows})});
+legacy.post('/licencas/listar',async(_req,res)=>{const q=await pool.query(`SELECT l.id,l.license_key,l.android_id,l.model,l.status,l.days,l.requested_at,l.approved_at,l.expires_at,l.rejection_reason,d.slot,d.status AS device_status,d.last_seen FROM license_requests l LEFT JOIN devices d ON d.id=l.android_id ORDER BY CASE WHEN l.status='pending' THEN 0 ELSE 1 END,l.requested_at DESC LIMIT 200`);res.json({ok:true,licencas:q.rows,licenses:q.rows})});
+legacy.post('/licenca/ajustar-dias',async(req,res)=>{
+ const id=String(req.body?.androidId||req.body?.id||'').trim(),delta=Number(req.body?.days),mode=String(req.body?.mode||'add');
+ if(!id||!Number.isInteger(delta)||delta<=0||!['add','remove'].includes(mode))return res.status(400).json({ok:false,message:'ID e quantidade positiva de dias obrigatórios'});
+ const q=await pool.query("SELECT l.id,l.android_id,l.expires_at FROM license_requests l WHERE (l.android_id=$1 OR l.id=$1) AND l.status IN ('approved','expired') ORDER BY l.requested_at DESC LIMIT 1",[id]);
+ if(!q.rowCount)return res.status(404).json({ok:false,message:'Aluguer não encontrado'});
+ const current=new Date(q.rows[0].expires_at||Date.now()),base=Math.max(Date.now(),current.getTime()),ms=delta*86400000,next=new Date(mode==='add'?base+ms:Math.max(Date.now(),base-ms));
+ await pool.query("UPDATE license_requests SET expires_at=$2,status=CASE WHEN $4='add' THEN 'approved' ELSE status END,days=GREATEST(0,COALESCE(days,0)+$3) WHERE id=$1",[q.rows[0].id,next,mode==='add'?delta:-delta,mode]);
+ await pool.query(`UPDATE devices SET license_expires_at=$2,status=CASE WHEN $3='add' THEN 'active' ELSE status END WHERE id=$1`,[q.rows[0].android_id,next,mode]);
+ res.json({ok:true,androidId:q.rows[0].android_id,expiresAt:next.toISOString(),daysChanged:delta,mode});
+});
+legacy.post('/licenca/aprovar',async(req,res)=>{const b=req.body||{},key=String(b.requestId||'').trim(),days=Math.max(1,Math.min(3650,Number(b.days||30)));if(!key||!Number.isFinite(days))return res.status(400).json({ok:false,message:'requestId e dias válidos são obrigatórios'});const c=await pool.connect();try{await c.query('BEGIN');let q=await c.query('SELECT * FROM license_requests WHERE id::text=$1 FOR UPDATE',[key]);if(!q.rowCount)q=await c.query("SELECT * FROM license_requests WHERE id::text ILIKE $1 OR license_key=$2 OR android_id=$2 ORDER BY requested_at DESC LIMIT 1 FOR UPDATE",[key+'%',key]);if(!q.rowCount){await c.query('ROLLBACK');return res.status(404).json({ok:false,message:'Pedido de licença não encontrado'})}const r=q.rows[0];if(r.status!=='pending'){await c.query('ROLLBACK');return res.status(409).json({ok:false,message:'Pedido já processado'})}const token=crypto.randomBytes(24).toString('hex'),expires=new Date(Date.now()+days*86400000);const role=String(r.device_role||'auto').toLowerCase();let slot=null;if(role!=='verification'){const used=await c.query("SELECT COUNT(*)::int n FROM devices WHERE license_key=$1 AND status='active' AND id<>$2 AND license_expires_at>now()",[r.license_key,r.android_id]);if(Number(used.rows[0].n)>=2){await c.query('ROLLBACK');return res.status(409).json({ok:false,message:'Este aluguer já possui 2 dispositivos ativos'})}const slots=await c.query("SELECT slot FROM devices WHERE license_key=$1 AND id<>$2 AND status='active' AND license_expires_at>now() AND slot IN (1,2)",[r.license_key,r.android_id]);const occupied=new Set(slots.rows.map(x=>Number(x.slot)));slot=[1,2].find(x=>!occupied.has(x));if(!slot){await c.query('ROLLBACK');return res.status(409).json({ok:false,message:'Não há vaga de dispositivo neste aluguer'})}}await c.query("UPDATE license_requests SET status='approved',days=$2,approved_at=now(),expires_at=$3,device_token=$4,rejection_reason=NULL WHERE id=$1",[r.id,days,expires,token]);await c.query("UPDATE devices SET status='active',license_key=$2,license_expires_at=$3,license_request_id=$4,slot=$5,device_role=$6,device_token=$7 WHERE id=$1",[r.android_id,r.license_key,expires,r.id,slot,role==='verification'?'verification':'transfer',token]);await c.query('COMMIT');res.json({ok:true,status:'approved',requestId:r.id,days,expiresAt:expires.toISOString(),deviceToken:token,slot,deviceRole:role})}catch(e){await c.query('ROLLBACK');console.error('license approve',e);res.status(500).json({ok:false,message:'Falha ao aprovar aluguer'})}finally{c.release()}});
+legacy.post('/licenca/rejeitar',async(req,res)=>{const id=String(req.body?.requestId||'').trim(),reason=String(req.body?.reason||'Rejeitado pelo gestor');if(!id)return res.status(400).json({ok:false,message:'requestId obrigatório'});const q=await pool.query("UPDATE license_requests SET status='rejected',rejection_reason=$2 WHERE id::text=$1 AND status='pending' RETURNING id",[id,reason]);if(!q.rowCount)return res.status(404).json({ok:false,message:'Pedido não encontrado ou já processado'});res.json({ok:true,status:'rejected',requestId:id,reason})});
+legacy.post('/grupos/dispositivos',async(_req,res)=>{const q=await pool.query('SELECT gd.group_id,d.id,d.name,d.status FROM group_devices gd JOIN devices d ON d.id=gd.device_id ORDER BY gd.group_id');res.json({ok:true,grupos:q.rows})});
+app.use('/api/bot',legacy);
+console.log('[LACOSTE AUTO API] Rotas /api/bot montadas');
+
+// Registo do sistema SMS nativo do LACOSTE AUTO: ADMIN recebe o token uma única vez.
+app.post('/v1/device/sms/register',deviceScoped,async(req,res)=>{const mbAndroidId=String(req.deviceId||'').trim();const id='SMS-'+mbAndroidId;const token=crypto.randomBytes(32).toString('hex');await pool.query(`INSERT INTO sms_devices(id,device_id,token,mb_android_id,status,last_seen) VALUES($1,$2,$3,$2,'active',now()) ON CONFLICT(id) DO UPDATE SET device_id=EXCLUDED.device_id,token=EXCLUDED.token,mb_android_id=EXCLUDED.mb_android_id,status='active',last_seen=now(),updated_at=now()`,[id,mbAndroidId,crypto.createHash('sha256').update(token).digest('hex')]);await pool.query(`UPDATE payment_verification_configs pvc SET sms_device_id=$2,updated_at=now() FROM group_devices gd WHERE pvc.group_id=gd.group_id AND gd.device_id=$1 AND pvc.verification_enabled=TRUE`,[mbAndroidId,id]);res.status(201).json({ok:true,id,token,message:'Token SMS individual criado para o SMS nativo do LACOSTE AUTO.'})});
+app.post('/v1/sms/devices/register',admin,async(req,res)=>{const id=String(req.body?.id||'').trim(),deviceId=String(req.body?.device_id||id).trim(),mbAndroidId=String(req.body?.mb_android_id||'').trim();if(!id||!deviceId||!mbAndroidId)return res.status(400).json({ok:false,message:'id, device_id e mb_android_id obrigatórios'});const mb=await pool.query('SELECT id FROM devices WHERE id=$1',[mbAndroidId]);if(!mb.rowCount)return res.status(404).json({ok:false,message:'Regista primeiro o dispositivo LACOSTE AUTO de envio de MB'});const token=crypto.randomBytes(32).toString('hex');await pool.query(`INSERT INTO sms_devices(id,device_id,token,mb_android_id,status,last_seen) VALUES($1,$2,$3,$4,'active',now()) ON CONFLICT(id) DO UPDATE SET device_id=EXCLUDED.device_id,token=EXCLUDED.token,mb_android_id=EXCLUDED.mb_android_id,status='active',last_seen=now(),updated_at=now()`,[id,deviceId,crypto.createHash('sha256').update(token).digest('hex'),mbAndroidId||null]);res.status(201).json({ok:true,id,device_id:deviceId,token,message:'Guarde este token no dispositivo SMS LACOSTE AUTO; ele não será mostrado novamente.'})});
+app.post('/v1/sms/configure',admin,async(req,res)=>{const {group_id,sms_device_id,mode='off',enabled=true}=req.body||{};if(!group_id)return res.status(400).json({ok:false,message:'group_id obrigatório'});const m=normProvider(mode);if(enabled&&m==='off')return res.status(400).json({ok:false,message:'Operador SMS inválido'});if(enabled){const d=await pool.query("SELECT id,mb_android_id FROM sms_devices WHERE id=$1 AND status='active'",[sms_device_id]);if(!d.rowCount)return res.status(404).json({ok:false,message:'Dispositivo SMS LACOSTE AUTO não ativo'});const gd=await pool.query('SELECT device_id FROM group_devices WHERE group_id=$1',[group_id]);if(!gd.rowCount||gd.rows[0].device_id!==d.rows[0].mb_android_id)return res.status(409).json({ok:false,message:'O dispositivo SMS não está associado ao mesmo dispositivo de MB deste grupo'});}await pool.query(`INSERT INTO payment_verification_configs(group_id,mode,verification_enabled,sms_device_id) VALUES($1,$2,$3,$4) ON CONFLICT(group_id) DO UPDATE SET mode=EXCLUDED.mode,verification_enabled=EXCLUDED.verification_enabled,sms_device_id=EXCLUDED.sms_device_id,updated_at=now()`,[group_id,m,!!enabled,enabled?sms_device_id:null]);res.json({ok:true})});
+app.post('/api/recibo',async(req,res)=>{const token=String(req.headers.authorization||'').replace(/^Bearer /,'');if(!token)return res.status(401).json({ok:false,message:'Token SMS obrigatório'});const tokenHash=crypto.createHash('sha256').update(token).digest('hex');const vd=(await pool.query("SELECT id,mb_android_id FROM sms_devices WHERE token=$1 AND status='active'",[tokenHash])).rows[0];if(!vd)return res.status(403).json({ok:false,message:'Dispositivo SMS do LACOSTE AUTO não autorizado'});const text=String(req.body?.text||req.body?.sms||'').trim(),sender=String(req.body?.sender||''),eventId=String(req.headers['idempotency-key']||req.body?.eventId||'').trim();const parsed=parseReceipt(text);if(!parsed)return res.status(400).json({ok:false,stored:false,message:'SMS não é comprovativo válido de RECEBIMENTO com referência e valor. SMS de envio é recusado.'});try{const existing=eventId?await pool.query('SELECT id FROM verification_inbox WHERE event_id=$1',[eventId]):{rowCount:0};if(existing.rowCount)return res.json({ok:true,duplicate:true,stored:true});const matched=await matchReceipt({...parsed,text,sender,smsDeviceId:vd.id});if(matched)return res.json({ok:true,matched:true,verified:matched,reference:parsed.reference,amount:parsed.amount,provider:parsed.provider});await pool.query(`INSERT INTO verification_inbox(id,payment_id,amount_mt,provider,sms_text,sms_sender,sms_device_id,event_id,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '10 minutes') ON CONFLICT(event_id) DO NOTHING`,[crypto.randomUUID(),parsed.reference,parsed.amount,parsed.provider,text,sender,vd.id,eventId||null]);return res.json({ok:true,matched:false,stored:true,message:'SMS recebido e guardado por 10 minutos; ainda não é confirmação de um pedido.'});}catch(e){console.error('SMS receipt',e);return res.status(500).json({ok:false,message:'Falha ao processar SMS'})}});
+app.post('/api/autosistema/sms/pedido',deviceScoped,async(req,res)=>{const b=req.body||{},aid=String(req.headers['x-android-id']||b.androidId||b.deviceId||'').trim(),numero=String(b.numero||'').replace(/\D/g,''),ref=String(b.pagamentoId||'').trim(),amount=Number(b.valorPagamento),mb=Number(b.quantidadeMB),sender=String(b.senderPhone||'').trim(),groupId=String(b.groupId||'').trim();if(!aid||!/^8[4-7]\d{7}$/.test(numero)||!ref||!Number.isFinite(amount)||amount<=0||!Number.isFinite(mb)||mb<=0||!sender)return res.status(400).json({ok:false,message:'Número, referência, valor, MB e remetente são obrigatórios'});const d=await pool.query('SELECT id FROM devices WHERE id=$1',[aid]);if(!d.rowCount)return res.status(403).json({ok:false,message:'Dispositivo MB não registado'});const groups=await pool.query('SELECT group_id FROM group_devices WHERE device_id=$1 AND ($2::text IS NULL OR group_id=$2)',[aid,groupId||null]);if(groups.rowCount!==1)return res.status(409).json({ok:false,message:groups.rowCount?'Escolha o grupo associado no app':'Dispositivo sem grupo associado'});const gid=groups.rows[0].group_id;const cfg=(await pool.query('SELECT * FROM payment_verification_configs WHERE group_id=$1',[gid])).rows[0];if(!cfg?.verification_enabled||!cfg.sms_device_id)return res.status(409).json({ok:false,message:'SMS do LACOSTE AUTO não está configurado; nenhum MB foi enviado'});const dupe=await pool.query('SELECT id,status FROM orders WHERE payment_id=$1',[ref]);if(dupe.rowCount)return res.status(409).json({ok:false,message:'Referência já utilizada',pedidoId:dupe.rows[0].id,status:dupe.rows[0].status});const id=crypto.randomUUID();const q=await pool.query(`INSERT INTO orders(id,customer_phone,destination,package_code,amount,status,idempotency_key,payload,payment_id,number,quantity_mb,value_mt,type,source,device_id,device_android_id,bot_group_id) VALUES($1,$2,$3,$4,$5,'waiting_verification',$6,$7,$8,$3,$9,$5,'megas','sms',$10,$10,$11) RETURNING *`,[id,sender,numero,`${mb}MB`,amount,`sms:${ref}`,b,ref,mb,aid,gid]);await pool.query(`INSERT INTO payment_verifications(id,order_id,group_id,reference,expected_provider,expected_payment_id,amount_mt,expected_amount,expires_at,sms_device_id) VALUES($1,$2,$3,$4,$5,$4,$6,$6,now()+interval '10 minutes',$7)`,[crypto.randomUUID(),id,gid,ref,normProvider(cfg.mode),amount,cfg.sms_device_id]);const inbox=await pool.query(`SELECT id,provider,sms_text,sms_sender FROM verification_inbox WHERE matched_at IS NULL AND expires_at>now() AND upper(replace(payment_id,'.',''))=upper(replace($1,'.','')) AND abs(amount_mt-$2)<0.05 AND (provider=$3 OR $3='todos') ORDER BY received_at LIMIT 1`,[ref,amount,normProvider(cfg.mode)]);if(inbox.rowCount){await pool.query("UPDATE payment_verifications SET status='verified',provider=$2,sms_text=$3,sms_sender=$4,received_at=now(),verified_at=now() WHERE order_id=$1",[id,inbox.rows[0].provider,inbox.rows[0].sms_text,inbox.rows[0].sms_sender]);await pool.query("UPDATE orders SET status='queued',source='sms-venda-auto' WHERE id=$1",[id]);await pool.query('UPDATE verification_inbox SET matched_at=now() WHERE id=$1',[inbox.rows[0].id]);await notifyDevice(aid,{type:'NEW_ORDER',pedidoId:id,paymentVerified:'true'});}res.status(201).json({ok:true,pedidoId:id,status:inbox.rowCount?'queued':'waiting_verification',verificationRequired:true})});
+app.get('/api/autosistema/sms/status',deviceScoped,async(req,res)=>{const id=String(req.query.pedidoId||'').trim(),aid=String(req.headers['x-android-id']||req.query.androidId||'').trim();if(!id||!aid)return res.status(400).json({ok:false,message:'pedidoId e androidId obrigatórios'});await expirePayments();const q=await pool.query("SELECT * FROM orders WHERE id=$1 AND device_android_id=$2 AND source IN ('sms','sms-venda-auto')",[id,aid]);if(!q.rowCount)return res.status(404).json({ok:false,message:'Pedido não encontrado'});res.json({ok:true,pedidoId:id,status:q.rows[0].status,motivo:q.rows[0].fail_reason||'',numero:q.rows[0].number,quantidadeMB:q.rows[0].quantity_mb,referencia:q.rows[0].payment_id})});
+
+
+const port = 25544; // Porta fixa configurada para este alojamento.
+
+// Executa as migrações antes de aceitar pedidos.
+
+
+
+// ===== Compat hosting / exemplo: aliases e endpoints extras =====
+function mapPedidoHost(o){
+  const payload=o.payload||{};
+  const mb=Number(o.quantity_mb||payload.quantidadeMB||0)||0;
+  const statusPt={queued:'em fila',pending:'em fila',sent:'enviado ao telefone',received:'recebido',running:'em processamento',payment_pending:'à espera de pagamento',paid:'pago',completed:'concluído',failed:'falhou',cancelled:'cancelado',uncertain:'resultado incerto',waiting_verification:'à espera de SMS'};
+  return {
+    pedidoId:o.id, id:o.id, numero:o.destination||o.number||'', quantidadeMB:mb, quantity_mb:mb,
+    status:o.status, statusLabel:statusPt[o.status]||o.status, tipo:o.type||payload.tipo||'megas',
+    valorMT:o.value_mt, groupId:o.bot_group_id, deviceId:o.device_id||o.device_android_id,
+    created_at:o.created_at, fail_reason:o.fail_reason||null
+  };
+}
+
+// Hosting-style: listar pedidos do dispositivo (app)
+app.get('/autosistema/pedidos/dispositivo', deviceScoped, async (req,res)=>{
+  try{
+    const aid=String(req.deviceId||'');
+    const q=await pool.query(`SELECT * FROM orders WHERE (device_id=$1 OR device_android_id=$1) AND status IN ('queued','pending','paid','sent','received','running') ORDER BY created_at ASC LIMIT 30`,[aid]);
+    const hist=await pool.query(`SELECT * FROM orders WHERE (device_id=$1 OR device_android_id=$1) AND status IN ('completed','failed','cancelled','uncertain') ORDER BY created_at DESC LIMIT 40`,[aid]);
+    res.json({ok:true, fila:q.rows.map(mapPedidoHost), historico:hist.rows.map(mapPedidoHost)});
+  }catch(e){ console.error(e); res.status(500).json({ok:false,message:e.message}); }
+});
+app.post('/autosistema/pedidos/dispositivo', deviceScoped, async (req,res)=>{
+  req.url='/autosistema/pedidos/dispositivo';
+  // reuse GET logic
+  try{
+    const aid=String(req.deviceId||'');
+    const q=await pool.query(`SELECT * FROM orders WHERE (device_id=$1 OR device_android_id=$1) AND status IN ('queued','pending','paid','sent','received','running') ORDER BY created_at ASC LIMIT 30`,[aid]);
+    res.json({ok:true, pedidos:q.rows.map(mapPedidoHost), fila:q.rows.map(mapPedidoHost)});
+  }catch(e){ res.status(500).json({ok:false,message:e.message}); }
+});
+
+app.post('/autosistema/pedido/concluir', deviceScoped, async (req,res)=>{
+  try{
+    const id=String(req.body?.pedidoId||req.body?.jobId||req.body?.id||'');
+    if(!id) return res.status(400).json({ok:false,message:'pedidoId obrigatório'});
+    const r=await pool.query(`UPDATE orders SET status='completed',updated_at=now() WHERE id=$1 AND (device_id=$2 OR device_android_id=$2) RETURNING *`,[id,req.deviceId]);
+    if(!r.rowCount) return res.status(404).json({ok:false,message:'Pedido não encontrado'});
+    await pool.query(`INSERT INTO order_events(order_id,old_status,new_status,source,detail) VALUES($1,$2,'completed','autosistema',$3)`,[id,r.rows[0].status,{result:req.body}]).catch(()=>{});
+    res.json({ok:true,pedido:mapPedidoHost(r.rows[0])});
+  }catch(e){ res.status(500).json({ok:false,message:e.message}); }
+});
+
+app.post('/autosistema/pedido/falhou', deviceScoped, async (req,res)=>{
+  try{
+    const id=String(req.body?.pedidoId||req.body?.jobId||req.body?.id||'');
+    const reason=String(req.body?.motivo||req.body?.fail_reason||req.body?.error||'falhou');
+    if(!id) return res.status(400).json({ok:false,message:'pedidoId obrigatório'});
+    const r=await pool.query(`UPDATE orders SET status='failed',fail_reason=$3,updated_at=now() WHERE id=$1 AND (device_id=$2 OR device_android_id=$2) RETURNING *`,[id,req.deviceId,reason]);
+    if(!r.rowCount) return res.status(404).json({ok:false,message:'Pedido não encontrado'});
+    res.json({ok:true,pedido:mapPedidoHost(r.rows[0])});
+  }catch(e){ res.status(500).json({ok:false,message:e.message}); }
+});
+
+app.post('/autosistema/dispositivo/heartbeat', deviceScoped, async (req,res)=>{
+  try{
+    const id=String(req.deviceId||'');
+    await pool.query(`UPDATE devices SET status='online',last_seen=now() WHERE id=$1`,[id]);
+    res.json({ok:true,deviceId:id,status:'online'});
+  }catch(e){ res.status(500).json({ok:false,message:e.message}); }
+});
+
+app.post('/autosistema/dispositivo/push', async (req,res)=>{
+  try{
+    const id=String(req.headers['x-device-id']||req.headers['x-android-id']||req.body?.device_id||req.body?.androidId||req.deviceId||'').trim();
+    const deviceToken=String(req.headers.authorization||'').replace(/^Bearer /,'').trim()||String(req.headers['x-app-token']||req.body?.deviceToken||'');
+    const fcm=String(req.body?.fcm_token||req.body?.fcmToken||'').trim();
+    if(!id||!fcm) return res.status(400).json({ok:false,message:'device_id e fcm_token obrigatórios'});
+    if(deviceToken){
+      const hash=crypto.createHash('sha256').update(deviceToken).digest('hex');
+      const q=await pool.query(`SELECT id FROM devices WHERE lower(id)=lower($1) AND token_hash=$2 AND status<>'revoked'`,[id,hash]);
+      if(!q.rowCount) return res.status(403).json({ok:false,message:'Dispositivo não autorizado'});
+    }
+    await pool.query(`UPDATE devices SET fcm_token=$2,last_seen=now(),status='online' WHERE lower(id)=lower($1)`,[id,fcm]);
+    res.json({ok:true,fcm:true,deviceId:id});
+  }catch(e){ res.status(500).json({ok:false,message:e.message}); }
+});
+
+
+app.get('/v1/device/fcm-status', async (req,res)=>{
+  try{
+    const id=String(req.query.device_id||req.query.androidId||'').trim();
+    if(!id) return res.status(400).json({ok:false,message:'device_id obrigatório'});
+    const q=await pool.query('SELECT id,fcm_token IS NOT NULL AND fcm_token<>\'\' AS has_fcm, status, last_seen FROM devices WHERE lower(id)=lower($1)',[id]);
+    res.json({ok:true,fcmReady:!!fcmReady,device:q.rows[0]||null});
+  }catch(e){res.status(500).json({ok:false,message:e.message});}
+});
+
+// ===== Arranque HTTP — listen PRIMEIRO, depois migrações em background =====
+process.on('uncaughtException', (err) => {
+  console.error('[LACOSTE AUTO API] uncaughtException:', err?.stack || err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('[LACOSTE AUTO API] unhandledRejection:', err?.stack || err);
+});
+
+const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 25544);
+const HOST = process.env.HOST || '0.0.0.0';
+
+console.log('[LACOSTE AUTO API] A abrir porta', HOST + ':' + PORT, '…');
+console.log('[LACOSTE AUTO API] FCM ready:', !!fcmReady, '| project:', process.env.FIREBASE_PROJECT_ID || '(n/d)');
+
+let server;
+try {
+  server = app.listen(PORT, HOST, () => {
+    console.log('[LACOSTE AUTO API] Servidor ativo em ' + HOST + ':' + PORT);
+  });
+  server.on('error', (err) => {
+    console.error('[LACOSTE AUTO API] Erro ao abrir porta:', err?.message || err);
+  });
+} catch (err) {
+  console.error('[LACOSTE AUTO API] Falha imediata no listen:', err?.message || err);
+}
+
+// BD + migrações em background — NUNCA bloqueiam o listen
+(async () => {
+  try {
+    await pool.query('SELECT 1 AS ok');
+    console.log('[LACOSTE AUTO API] Base de dados: connected');
+  } catch (e) {
+    console.error('[LACOSTE AUTO API] Base de dados indisponível:', e?.message || e);
+  }
+  try {
+    console.log('[LACOSTE AUTO API] A aplicar migrações…');
+    const mig = await migrate();
+    console.log('[LACOSTE AUTO API] Migrações OK:', mig);
+  } catch (e) {
+    console.error('[LACOSTE AUTO API] Falha nas migrações (servidor continua):', e?.message || e);
+  }
+})();

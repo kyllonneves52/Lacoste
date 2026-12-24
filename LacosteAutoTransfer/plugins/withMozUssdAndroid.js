@@ -130,9 +130,7 @@ function withMozUssdAndroid(config) {
       'android:exported': 'false',
       'android:foregroundServiceType': 'dataSync|specialUse',
     });
-    ensure(app.service, 'com.lacoste.auto.PollingService', {
-      'android:exported': 'false',
-    });
+    // PollingService NÃO é android.app.Service — é helper estático (não declarar no Manifest)
     // FCM do exemplo (além do VendaPushService)
     ensure(app.service, 'com.lacoste.auto.FirebasePushService', {
       'android:exported': 'false',

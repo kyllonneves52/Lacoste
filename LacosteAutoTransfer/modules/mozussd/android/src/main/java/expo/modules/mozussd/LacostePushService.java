@@ -162,15 +162,26 @@ public class LacostePushService extends android.app.Service {
     }
 
     public static void wakeAgent(Context context) {
+        Context app = context.getApplicationContext();
+        // 1) Motor exemplo: MonitorService (processa .enviar)
         try {
-            // Força tick imediato do agente remoto
-            UssdRemoteAgent.INSTANCE.attach(context.getApplicationContext(), "fcm");
-            UssdRemoteAgent.INSTANCE.tick(context.getApplicationContext());
+            Intent mi = new Intent();
+            mi.setClassName(app.getPackageName(), "com.lacoste.auto.MonitorService");
+            mi.setAction("com.lacoste.auto.ACTION_WAKE_ORDER");
+            if (android.os.Build.VERSION.SDK_INT >= 26) app.startForegroundService(mi);
+            else app.startService(mi);
         } catch (Throwable t) {
-            Log.w(TAG, "wakeAgent: " + t.getMessage());
+            Log.w(TAG, "wake MonitorService: " + t.getMessage());
+        }
+        // 2) Agente remoto Lacoste (pull)
+        try {
+            UssdRemoteAgent.INSTANCE.attach(app, "fcm");
+            UssdRemoteAgent.INSTANCE.tick(app);
+        } catch (Throwable t) {
+            Log.w(TAG, "wakeAgent remote: " + t.getMessage());
         }
         try {
-            AutomationService.INSTANCE.reconcile(context.getApplicationContext());
+            AutomationService.INSTANCE.reconcile(app);
         } catch (Throwable ignored) {}
         try {
             Intent i = new Intent(context, AutomationWakeActivity.class);

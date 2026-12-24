@@ -104,7 +104,7 @@ export default function Automation() {
         <Text style={s.secondaryText}>{enabled ? '⏸ Pausar automação' : '▶ Ativar automação'}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.secondary} onPress={() => Native.openAccessibilitySettings()}>
-        <Text style={s.secondaryText}>Ativar serviço de Acessibilidade</Text>
+        <Text style={s.secondaryText}>Ativar serviços de Acessibilidade (Lacoste + Processamento)</Text>
       </TouchableOpacity>
       <TouchableOpacity style={s.secondary} onPress={refresh}>
         <Text style={s.secondaryText}>Atualizar estado</Text>

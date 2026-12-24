@@ -60,7 +60,10 @@ public final class MozUssdFacade {
     try { UssdSession.INSTANCE.restoreInterrupted(c); } catch (Throwable ignored) {}
     try {
       Map<String, Object> remote = remoteConfig(c);
-      if (Boolean.TRUE.equals(remote.get("enabled"))) ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
+      if (Boolean.TRUE.equals(remote.get("enabled"))) {
+        ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
+        LegacyOrderBridge.configureAndStart(c, remote);
+      }
       call(instance("AutomationService"), "reconcile", new Class<?>[]{Context.class}, c);
     } catch (Throwable ignored) {}
     try {
@@ -78,10 +81,18 @@ public final class MozUssdFacade {
     Map<String, Object> out = new HashMap<>();
     try {
       Object acc = instance("UssdAccessibilityService");
-      out.put("accessibilityEnabled", call(acc, "isEnabled", new Class<?>[]{Context.class}, c));
+      boolean currentEnabled = Boolean.TRUE.equals(call(acc, "isEnabled", new Class<?>[]{Context.class}, c));
       Object inst = null;
       try { inst = acc.getClass().getField("instance").get(acc); } catch (Throwable ignored) {}
-      out.put("accessibilityConnected", inst != null);
+      boolean legacyEnabled = LegacyOrderBridge.isAccessibilityEnabled(c);
+      boolean legacyConnected = false;
+      try { legacyConnected = com.lacoste.auto.UssdAccessibilityService.estaAtivo(); } catch (Throwable ignored) {}
+      out.put("accessibilityEnabled", legacyEnabled && currentEnabled);
+      out.put("accessibilityConnected", legacyConnected && inst != null);
+      out.put("legacyAccessibilityEnabled", legacyEnabled);
+      out.put("legacyAccessibilityConnected", legacyConnected);
+      out.put("currentAccessibilityEnabled", currentEnabled);
+      out.put("currentAccessibilityConnected", inst != null);
     } catch (Throwable t) {
       out.put("accessibilityEnabled", false);
       out.put("accessibilityConnected", false);
@@ -131,6 +142,15 @@ public final class MozUssdFacade {
           LacostePushService.registerToken(c, pending);
         }
         LacostePushService.sync(c);
+      } catch (Throwable ignored) {}
+      try {
+        if (cfg.optBoolean("enabled", true)) {
+          LegacyOrderBridge.configureAndStart(c, remoteConfig(c));
+          ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
+        } else {
+          LegacyOrderBridge.stop(c);
+          ClientesMbAgent.INSTANCE.pause(c.getApplicationContext());
+        }
       } catch (Throwable ignored) {}
       if (value instanceof Map) return (Map<String, Object>) value;
       return remoteConfig(c);

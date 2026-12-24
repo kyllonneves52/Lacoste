@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const C = 'expo.modules.mozussd.';
+const LEGACY = 'com.lacoste.auto.';
 
 function ensureNetworkSecurityConfig(projectRoot) {
   const resXml = path.join(projectRoot, 'android', 'app', 'src', 'main', 'res', 'xml');
@@ -51,6 +52,22 @@ function withMozUssdAndroid(config) {
     app.service = app.service || [];
     app.activity = app.activity || [];
     app.receiver = app.receiver || [];
+    manifest['uses-permission'] = manifest['uses-permission'] || [];
+    const ensurePermission = (name) => {
+      if (!manifest['uses-permission'].some((x) => x.$?.['android:name'] === name)) {
+        manifest['uses-permission'].push({ $: { 'android:name': name } });
+      }
+    };
+    [
+      'android.permission.CALL_PHONE',
+      'android.permission.READ_PHONE_STATE',
+      'android.permission.READ_PHONE_NUMBERS',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+      'android.permission.WAKE_LOCK',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.RECEIVE_BOOT_COMPLETED'
+    ].forEach(ensurePermission);
     const ensure = (list, name, attrs) => {
       if (!list.some((x) => x.$?.['android:name'] === name)) {
         list.push({ $: { 'android:name': name, ...attrs } });
@@ -78,6 +95,23 @@ function withMozUssdAndroid(config) {
       'android:showWhenLocked': 'true',
       'android:turnScreenOn': 'true',
     });
+    // Recovered order-processing engine from exemplo.zip; it uses the existing Lacoste pairing.
+    ensure(app.service, LEGACY + 'MonitorService', {
+      'android:exported': 'false',
+      'android:foregroundServiceType': 'dataSync',
+    });
+    ensure(app.service, LEGACY + 'UssdAccessibilityService', {
+      'android:label': 'LACOSTE AUTO — Processamento de pedidos',
+      'android:permission': 'android.permission.BIND_ACCESSIBILITY_SERVICE',
+      'android:exported': 'true',
+    });
+    const legacyUssd = app.service.find((x) => x.$?.['android:name'] === LEGACY + 'UssdAccessibilityService');
+    legacyUssd['intent-filter'] = legacyUssd['intent-filter'] || [
+      { action: [{ $: { 'android:name': 'android.accessibilityservice.AccessibilityService' } }] },
+    ];
+    legacyUssd['meta-data'] = legacyUssd['meta-data'] || [
+      { $: { 'android:name': 'android.accessibilityservice', 'android:resource': '@xml/legacy_ussd_accessibility_service' } },
+    ];
     ensure(app.service, C + 'AutomationService', {
       'android:exported': 'false',
       'android:foregroundServiceType': 'specialUse',
@@ -105,6 +139,15 @@ function withMozUssdAndroid(config) {
     ];
     ensure(app.receiver, C + 'OutgoingSmsStatusReceiver', { 'android:exported': 'false' });
     ensure(app.receiver, C + 'AutomationControlReceiver', { 'android:exported': 'false' });
+    ensure(app.receiver, LEGACY + 'BootReceiver', { 'android:exported': 'true' });
+    const legacyBoot = app.receiver.find((x) => x.$?.['android:name'] === LEGACY + 'BootReceiver');
+    legacyBoot['intent-filter'] = legacyBoot['intent-filter'] || [
+      { action: [
+        { $: { 'android:name': 'android.intent.action.BOOT_COMPLETED' } },
+        { $: { 'android:name': 'android.intent.action.LOCKED_BOOT_COMPLETED' } },
+        { $: { 'android:name': 'android.intent.action.MY_PACKAGE_REPLACED' } },
+      ] },
+    ];
     return config;
   });
 }

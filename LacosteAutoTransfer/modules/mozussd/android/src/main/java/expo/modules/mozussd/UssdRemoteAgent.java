@@ -62,12 +62,15 @@ public final class UssdRemoteAgent {
             attach(c, "configure");
         } else {
             detach("configure");
+            try { LegacyOrderBridge.stop(c); } catch (Throwable ignored) {}
+            try { ClientesMbAgent.INSTANCE.pause(c); } catch (Throwable ignored) {}
         }
         return config(c);
     }
 
     public final void attach(Context c, String reason) {
         attached.set(true);
+        try { LegacyOrderBridge.configureAndStart(c, config(c)); } catch (Throwable ignored) {}
         main.post(() -> tick(c.getApplicationContext()));
     }
 
@@ -78,6 +81,8 @@ public final class UssdRemoteAgent {
     public final void pause(Context c) {
         prefs(c).edit().putBoolean("enabled", false).apply();
         detach("pause");
+        try { LegacyOrderBridge.stop(c); } catch (Throwable ignored) {}
+        try { ClientesMbAgent.INSTANCE.pause(c); } catch (Throwable ignored) {}
     }
 
     public final void tick(final Context context) {
@@ -85,6 +90,12 @@ public final class UssdRemoteAgent {
         if (!ticking.compareAndSet(false, true)) return;
         executor.execute(() -> {
             try {
+                try {
+                    Map<String, Object> cfg = config(context);
+                    if (Boolean.TRUE.equals(cfg.get("enabled"))) {
+                        LegacyOrderBridge.configureAndStart(context, cfg);
+                    }
+                } catch (Throwable ignored) {}
                 try {
                     if (ClientesMbAgent.INSTANCE.tick(context)) return;
                 } catch (Throwable ignored) {}

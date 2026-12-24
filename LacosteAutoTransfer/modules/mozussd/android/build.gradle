@@ -41,6 +41,7 @@ android {
 dependencies {
   implementation project(':expo-modules-core')
   implementation 'androidx.tracing:tracing:1.2.0'
+  implementation 'androidx.core:core:1.13.1'
   implementation platform('com.google.firebase:firebase-bom:33.7.0')
   implementation 'com.google.firebase:firebase-messaging'
   implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'

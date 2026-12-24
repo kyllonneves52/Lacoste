@@ -322,7 +322,8 @@ object ClientesMbAgent {
         setRequestProperty("X-Android-ID", cfg.optString("deviceId", device(c)))
         setRequestProperty("Content-Type", "application/json; charset=utf-8")
       }
-      val body = (payload ?: JSONObject().put("ready", true)).toString().toByteArray(Charsets.UTF_8)
+      val requestBody = payload ?: JSONObject().put("ready", true).put("types", JSONArray().put("stock"))
+      val body = requestBody.toString().toByteArray(Charsets.UTF_8)
       conn.doOutput = true; conn.setFixedLengthStreamingMode(body.size)
       conn.outputStream.use { it.write(body) }
       val code = conn.responseCode

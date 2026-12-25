@@ -150,6 +150,7 @@ object LacosteOrderExecutor {
       prefs(app).edit().putString("lastError", "${e.javaClass.simpleName}: ${e.message ?: "erro"}")
         .putLong("lastActivityAt", System.currentTimeMillis()).apply()
       note(app, "Executor Lacoste: ${e.javaClass.simpleName}: ${e.message ?: "erro"}")
+      try { com.lacoste.auto.AppLog.add(app, "LACOSTE_EXECUTOR_ERROR", "${e.javaClass.simpleName}: ${e.message ?: "erro"}") } catch (_: Throwable) {}
       false
     } finally {
       busy.set(false)
@@ -184,7 +185,16 @@ object LacosteOrderExecutor {
     if (cfg.optBoolean("apiMode")) {
       if (!ready) return false
       val resp = requestApi(c, cfg, false, null) ?: return false
-      val job = resp.optJSONObject("job") ?: return false
+      val job = resp.optJSONObject("job")
+      if (job == null) {
+        val now = System.currentTimeMillis()
+        val last = prefs(c).getLong("lastEmptyPullTraceAt", 0L)
+        if (now - last >= 60000L) {
+          prefs(c).edit().putLong("lastEmptyPullTraceAt", now).apply()
+          trace(c, cfg, JSONObject(), "PULL_EMPTY", "Android consultou a fila; não havia pedidos disponíveis.")
+        }
+        return false
+      }
       val arr = job.optJSONArray("steps") ?: JSONArray()
       val isStock = job.optString("type") == "stock"
       val work = JSONObject()
@@ -206,6 +216,7 @@ object LacosteOrderExecutor {
       if (work.optString("jobId").isBlank() || (!isStock && (work.optString("ussdCode").isBlank() || arr.length() == 0))) return false
       prefs(c).edit().putString(WORK, work.toString()).putBoolean("hasWork", true)
         .putBoolean("running", true).putString("ownerJobId", work.optString("jobId")).apply()
+      trace(c, cfg, work, "ANDROID_JOB_RECEIVED", "Pedido recebido e guardado localmente pelo Android.")
       note(c, "VENDA AUTO: tarefa ${work.optString("jobId")} reservada")
       advanceWork(c, cfg, work)
       return true
@@ -244,6 +255,7 @@ object LacosteOrderExecutor {
         if (phase == "TRANSFER_START") {
           if (work.optString("type") == "stock") {
             try {
+              trace(c, cfg, work, "USSD_START_REQUESTED", "A iniciar fluxo USSD de STOCK.")
               val started = UssdSession.INSTANCE.startStock(c, work.optInt("stockRepetitions"), work.optString("stockTarget"), work.optInt("sim", 1), work.optString("jobId"))
               if (started["state"]?.toString() == "FAILED") {
                 queueStartFailure(c, cfg, work, started["error"]?.toString() ?: "Não foi possível iniciar STOCK.")
@@ -257,6 +269,7 @@ object LacosteOrderExecutor {
           }
           val sim = work.optInt("sim", 1).coerceIn(1, 2)
           try {
+            trace(c, cfg, work, "USSD_START_REQUESTED", "A iniciar sessão USSD.", detail = JSONObject().put("simSlot", sim).put("type", work.optString("type")))
             val started: Map<String, Any?> = if (work.optString("type") == "credito" || work.optString("type") == "saldo") {
               // Uses the same *100# balance precheck + *111# transfer flow as manual credit.
               UssdSession.INSTANCE.startCreditTransfer(
@@ -378,6 +391,7 @@ object LacosteOrderExecutor {
       .put("nextAttemptAt", 0L)
       .put("phaseAt", System.currentTimeMillis())
     saveWork(c, work)
+    trace(c, cfg, work, "USSD_START_FAILED", message, "error")
     note(c, message)
     postResult(c, cfg, work)
   }
@@ -392,6 +406,7 @@ object LacosteOrderExecutor {
       else -> "UNKNOWN"
     }
     val result = JSONObject(snap as Map<*, *>)
+    trace(c, cfg, work, "USSD_RESULT_CAPTURED", "Sessão USSD terminou; resultado preparado para a API.", if (state == "SUCCESS") "info" else "warning", result)
     val payload = JSONObject()
       .put("jobId", work.optString("jobId"))
       .put("state", state)
@@ -426,6 +441,7 @@ object LacosteOrderExecutor {
     }
     if (sent) {
       val state = payload.optString("state", "UNKNOWN")
+      trace(c, cfg, work, "API_RESULT_ACKNOWLEDGED", "API confirmou a receção do resultado final.", if (state == "SUCCESS") "info" else "warning", payload)
       if (state == "SUCCESS") {
         try { MozUssdFacade.recordTransferSuccess(c, work.optInt("sim", 1)) } catch (_: Throwable) {}
       }
@@ -445,9 +461,38 @@ object LacosteOrderExecutor {
         .put("nextAttemptAt", System.currentTimeMillis() + delay)
         .put("phase", "RESULT_PENDING")
       saveWork(c, work)
+      trace(c, cfg, work, "API_RESULT_PENDING", "API ainda não confirmou o resultado; será tentado novamente.", "warning", JSONObject().put("attempt", attempts).put("httpStatus", payload.optInt("httpStatus", 0)))
       prefs(c).edit().putString("lastError", "Resultado ainda não confirmado pela API (tentativa ${attempts}).")
         .putLong("lastActivityAt", System.currentTimeMillis()).apply()
       note(c, "LACOSTE: API não confirmou o resultado; será reenviado automaticamente.")
+    }
+  }
+
+  private fun trace(c: Context, cfg: JSONObject, work: JSONObject, stage: String, message: String, level: String = "info", detail: JSONObject = JSONObject()) {
+    var conn: HttpURLConnection? = null
+    try {
+      val base = cfg.optString("baseUrl").trimEnd('/')
+      val id = cfg.optString("deviceId", device(c)).ifBlank { device(c) }
+      val token = cfg.optString("deviceToken")
+      if (base.isBlank() || id.isBlank() || token.isBlank()) return
+      val body = JSONObject().put("orderId", work.optString("jobId")).put("stage", stage)
+        .put("level", level).put("message", message).put("detail", detail).toString().toByteArray(Charsets.UTF_8)
+      conn = (URL("$base/devices/$id/trace").openConnection() as HttpURLConnection).apply {
+        connectTimeout = 5000; readTimeout = 5000; requestMethod = "POST"; doOutput = true
+        setRequestProperty("Authorization", "Bearer $token")
+        setRequestProperty("X-Device-ID", id)
+        setRequestProperty("X-Android-ID", id)
+        setRequestProperty("Content-Type", "application/json; charset=utf-8")
+      }
+      conn.outputStream.use { it.write(body) }
+      val code = conn.responseCode
+      if (code !in 200..299) note(c, "TRACE: API recusou evento $stage (HTTP $code)")
+    } catch (e: Exception) {
+      // Observabilidade nunca deve bloquear nem repetir uma transferência.
+      note(c, "TRACE local: $stage — ${e.javaClass.simpleName}: ${e.message ?: "erro"}")
+    } finally {
+      try { com.lacoste.auto.AppLog.add(c, "LACOSTE_TRACE", "$stage | $message") } catch (_: Throwable) {}
+      conn?.disconnect()
     }
   }
 

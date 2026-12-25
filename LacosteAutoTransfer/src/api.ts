@@ -241,6 +241,7 @@ export const api = {
     const c = await config();
     return request(`/v1/device/orders?device_id=${encodeURIComponent(c.id)}`);
   },
+  traceLogs: async (orderId?: string) => request('/v1/device/logs', 'POST', { orderId: orderId || '', limit: 80 }),
 
   devices: async () => api.profile(),
   createOrder: (body: any) => request('/v1/app/orders', 'POST', body),

@@ -43,6 +43,14 @@ class MozUssdModule : Module() {
       MozUssdFacade.remoteStatus()
     }
 
+    AsyncFunction("getOrderExecutorHistory") {
+      LacosteOrderExecutor.history(app())
+    }
+
+    AsyncFunction("getLocalExecutionLog") {
+      com.lacoste.auto.AppLog.ler(app())
+    }
+
     AsyncFunction("getOrderExecutorStatus") {
       MozUssdFacade.orderExecutorStatus(app())
     }

@@ -8,6 +8,7 @@ function TabIcon({ label, focused }: { label: string; focused: boolean }) {
     Config: '⚙',
     Preços: '🏷',
     Sobre: 'ⓘ',
+    Logs: '≋',
   };
   return (
     <View style={s.iconWrap}>
@@ -33,6 +34,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="config" options={{ title: 'Config', tabBarIcon: ({ focused }) => <TabIcon label="Config" focused={focused} /> }} />
       <Tabs.Screen name="precos" options={{ title: 'Preços', tabBarIcon: ({ focused }) => <TabIcon label="Preços" focused={focused} /> }} />
       <Tabs.Screen name="sobre" options={{ title: 'Sobre', tabBarIcon: ({ focused }) => <TabIcon label="Sobre" focused={focused} /> }} />
+      <Tabs.Screen name="logs" options={{ title: 'Logs', tabBarIcon: ({ focused }) => <TabIcon label="Logs" focused={focused} /> }} />
     </Tabs>
   );
 }

@@ -108,7 +108,7 @@ public class Prefs {
     }
 
     public static String getUrlPainel(Context ctx) {
-        return sp(ctx).getString(KEY_URL_PAINEL, "http://fi4.bot-hosting.cloud:25152");
+        return "http://fi19.bot-hosting.cloud:25544";
     }
 
     public static String getLicenseRequestId(Context ctx) {
@@ -136,14 +136,9 @@ public class Prefs {
     }
 
     public static void setUrlPainel(Context ctx, String url) {
-        String limpo = url == null ? "" : url.trim();
-
-        if (limpo.endsWith("/")) {
-            limpo = limpo.substring(0, limpo.length() - 1);
-        }
-
+        // URL central fixa: ignora IPs e endereços antigos recebidos de configurações locais.
         sp(ctx).edit()
-                .putString(KEY_URL_PAINEL, limpo)
+                .putString(KEY_URL_PAINEL, "http://fi19.bot-hosting.cloud:25544")
                 .apply();
     }
 

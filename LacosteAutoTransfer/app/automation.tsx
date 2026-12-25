@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, ScrollView, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
+import { API_BASE_URL } from '../src/api';
 
 const Native = requireNativeModule('MozUssd');
 
 export default function Automation() {
-  const [baseUrl, setBaseUrl] = useState((process.env.EXPO_PUBLIC_API_URL || '').replace(/\/$/, ''));
+  const baseUrl = API_BASE_URL;
   const [deviceId, setDeviceId] = useState('');
   const [deviceToken, setDeviceToken] = useState('');
   const [enabled, setEnabled] = useState(false);
@@ -30,7 +31,7 @@ export default function Automation() {
   useEffect(() => {
     (async () => {
       const [u, id, t, en] = await AsyncStorage.multiGet(['api_url', 'device_id', 'device_token', 'remote_enabled']);
-      if (u[1]) setBaseUrl(u[1]);
+      await AsyncStorage.setItem('api_url', API_BASE_URL);
       if (id[1]) setDeviceId(id[1]);
       if (t[1]) setDeviceToken(t[1]);
       if (en[1] === '1') setEnabled(true);
@@ -47,7 +48,7 @@ export default function Automation() {
 
   async function save(forceEnabled?: boolean) {
     const useEnabled = forceEnabled !== undefined ? forceEnabled : enabled;
-    const url = baseUrl.trim().replace(/\/$/, '');
+    const url = API_BASE_URL;
     if (!/^https?:\/\//i.test(url) || deviceId.trim().length < 8 || deviceToken.trim().length < 16) {
       return Alert.alert(
         'Dados inválidos',
@@ -94,7 +95,7 @@ export default function Automation() {
         ativa a automação. Pedidos .enviar / .stock / .saldo do grupo associado serão executados neste aparelho.
       </Text>
       <Text style={s.label}>URL base da API</Text>
-      <TextInput value={baseUrl} onChangeText={setBaseUrl} autoCapitalize="none" style={s.input} placeholder="http://..." placeholderTextColor="#555" />
+      <Text selectable style={s.input}>{API_BASE_URL}</Text>
       <Text style={s.label}>Android ID (copiar no app / bot)</Text>
       <TextInput value={deviceId} onChangeText={setDeviceId} autoCapitalize="none" style={s.input} />
       <Text style={s.label}>Token do dispositivo (enviado pelo bot ao associar)</Text>

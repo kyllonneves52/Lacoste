@@ -5,7 +5,7 @@ import { requireNativeModule } from 'expo-modules-core';
 import * as Application from 'expo-application';
 import { useRouter } from 'expo-router';
 import { Header } from '../../src/ui';
-import { api } from '../../src/api';
+import { api, API_BASE_URL } from '../../src/api';
 
 const Native = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
 
@@ -23,7 +23,7 @@ export default function Config() {
       const id = String(Application.androidId || '');
       setDeviceId(id);
       const vals = await AsyncStorage.multiGet(['api_url', 'device_token', 'device_id', 'ussd_code']);
-      if (vals[0][1]) setApiUrl(vals[0][1]);
+      setApiUrl(API_BASE_URL);
       if (vals[1][1]) setToken(vals[1][1]);
       if (vals[2][1]) setDeviceId(vals[2][1]);
       if (vals[3][1]) setUssdCode(vals[3][1]);
@@ -34,17 +34,17 @@ export default function Config() {
     setBusy(true);
     try {
       await AsyncStorage.multiSet([
-        ['api_url', apiUrl.trim().replace(/\/$/, '')],
+        ['api_url', API_BASE_URL],
         ['device_token', token.trim()],
         ['device_id', deviceId.trim()],
         ['ussd_code', ussdCode.trim()],
       ]);
       if (apiUrl.trim() && token.trim() && deviceId.trim()) {
-        try { await api.saveDeviceConfig?.(deviceId.trim(), token.trim(), apiUrl.trim()); } catch {}
+        try { await api.saveDeviceConfig?.(deviceId.trim(), token.trim(), API_BASE_URL); } catch {}
       }
       if (Native?.configureRemote && apiUrl.trim() && deviceId.trim() && token.trim()) {
         await Native.configureRemote(JSON.stringify({
-          baseUrl: apiUrl.trim().replace(/\/$/, ''),
+          baseUrl: API_BASE_URL,
           deviceId: deviceId.trim(),
           deviceToken: token.trim(),
           enabled: autoRemote,
@@ -96,8 +96,8 @@ export default function Config() {
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <Text style={s.section}>API E DISPOSITIVO</Text>
         <View style={s.card}>
-          <Text style={s.label}>URL base da API (HTTPS)</Text>
-          <TextInput style={s.input} value={apiUrl} onChangeText={setApiUrl} autoCapitalize="none" placeholder="https://…" placeholderTextColor="#555" />
+          <Text style={s.label}>URL oficial da API</Text>
+          <Text selectable style={s.input}>{API_BASE_URL}</Text>
           <Text style={s.label}>ID do dispositivo</Text>
           <TextInput style={s.input} value={deviceId} onChangeText={setDeviceId} autoCapitalize="none" placeholderTextColor="#555" />
           <Text style={s.label}>Token do dispositivo</Text>

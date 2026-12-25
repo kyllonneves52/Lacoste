@@ -1,18 +1,21 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Host e IP respondem ambos 200 em /health. Preferimos o host; IP é fallback.
+// Endereço oficial e único da API LACOSTE AUTO. Não usar IP nem URL guardado antigo.
 export const API_BASE_URL = 'http://fi19.bot-hosting.cloud:25544';
-export const API_IP_FALLBACK = 'http://65.21.16.214:25544';
-// Timeout por tentativa (cada base). Total máximo ≈ 2 bases × timeout.
-const API_TIMEOUT_MS = 12000;
+// Timeout único: evita que o teste de saúde falhe prematuramente em redes móveis lentas.
+const API_TIMEOUT_MS = 20000;
 const API_TIMEOUT_ACTIVATE_MS = 25000;
 
 let preferredBase: string | null = null;
 
 async function config() {
   const [url, token, id] = await AsyncStorage.multiGet(['api_url', 'device_token', 'device_id']);
-  const base = preferredBase || url[1] || API_BASE_URL;
-  return { base, token: token[1] || '', id: id[1] || '' };
+  // Migra automaticamente instalações que ainda tinham um IP/URL antigo guardado.
+  if (url[1] !== API_BASE_URL) {
+    try { await AsyncStorage.setItem('api_url', API_BASE_URL); } catch {}
+  }
+  preferredBase = API_BASE_URL;
+  return { base: API_BASE_URL, token: token[1] || '', id: id[1] || '' };
 }
 
 function networkMessage(error: any, url: string) {
@@ -39,52 +42,22 @@ async function fetchOne(url: string, init: RequestInit = {}, timeoutMs = API_TIM
 }
 
 async function listBases(): Promise<string[]> {
-  const bases: string[] = [];
-  if (preferredBase) bases.push(preferredBase);
-  for (const b of [API_BASE_URL, API_IP_FALLBACK]) {
-    if (!bases.includes(b)) bases.push(b);
-  }
+  // A app usa exclusivamente o hostname público configurado no bot.
+  preferredBase = API_BASE_URL;
   try {
     const stored = await AsyncStorage.getItem('api_url');
-    if (stored && !bases.includes(stored)) bases.unshift(stored);
+    if (stored !== API_BASE_URL) await AsyncStorage.setItem('api_url', API_BASE_URL);
   } catch {}
-  return bases.map((b) => b.replace(/\/$/, ''));
+  return [API_BASE_URL];
 }
 
-/** Tenta todas as bases em paralelo e fica com a primeira resposta válida. */
+/** Todas as chamadas são encaminhadas exclusivamente ao hostname oficial. */
 async function fetchApi(path: string, init: RequestInit = {}, timeoutMs = API_TIMEOUT_MS) {
-  const bases = await listBases();
-  const errors: any[] = [];
-
-  const attempt = async (base: string) => {
-    const r = await fetchOne(base + path, init, timeoutMs);
-    preferredBase = base;
-    try { await AsyncStorage.setItem('api_url', base); } catch {}
-    return r;
-  };
-
-  // Race: primeira que responder ganha
-  return await new Promise<Response>(async (resolve, reject) => {
-    let settled = false;
-    let pending = bases.length;
-    if (!pending) return reject(new Error('Nenhum endereço de API configurado.'));
-    for (const base of bases) {
-      attempt(base)
-        .then((r) => {
-          if (!settled) {
-            settled = true;
-            resolve(r);
-          }
-        })
-        .catch((e) => {
-          errors.push(e);
-          pending -= 1;
-          if (!settled && pending <= 0) {
-            reject(errors[errors.length - 1] || new Error('API indisponível nos endereços configurados.'));
-          }
-        });
-    }
-  });
+  const base = API_BASE_URL;
+  const r = await fetchOne(base + path, init, timeoutMs);
+  preferredBase = API_BASE_URL;
+  try { await AsyncStorage.setItem('api_url', API_BASE_URL); } catch {}
+  return r;
 }
 
 async function request(path: string, method = 'GET', body?: unknown) {
@@ -150,7 +123,7 @@ export const api = {
     await AsyncStorage.multiSet([
       ['device_id', id],
       ['device_token', tok],
-      ['api_url', preferredBase || API_BASE_URL],
+      ['api_url', API_BASE_URL],
     ]);
 
     // Rota pública: não depende do token antigo no header
@@ -172,7 +145,7 @@ export const api = {
         await AsyncStorage.multiSet([
           ['device_id', id],
           ['device_token', tok],
-          ['api_url', preferredBase || API_BASE_URL],
+          ['api_url', API_BASE_URL],
         ]);
         return {
           ok: true,
@@ -203,7 +176,7 @@ export const api = {
         const r = await fetchApi('/health', { method: 'GET', headers: { Accept: 'application/json' } }, API_TIMEOUT_MS);
         const d = await r.json().catch(() => ({} as any));
         if (!r.ok || d.ok === false) throw new Error(d.message || `API respondeu HTTP ${r.status}`);
-        return { ...d, base: preferredBase || API_BASE_URL };
+        return { ...d, base: API_BASE_URL };
       } catch (e: any) {
         lastErr = e;
         if (attempt < 3) await new Promise((r) => setTimeout(r, 600 * attempt));
@@ -216,7 +189,7 @@ export const api = {
     await AsyncStorage.multiSet([
       ['device_id', id.trim()],
       ['device_token', token.trim()],
-      ['api_url', preferredBase || API_BASE_URL],
+      ['api_url', API_BASE_URL],
     ]);
     return api.activateDevice(token, id);
   },
@@ -274,5 +247,5 @@ export const api = {
     return r;
   },
   searchReceipt: async (reference: string) => request('/v1/device/receipts/' + encodeURIComponent(reference)),
-  getPreferredBase: () => preferredBase || API_BASE_URL,
+  getPreferredBase: () => API_BASE_URL,
 };

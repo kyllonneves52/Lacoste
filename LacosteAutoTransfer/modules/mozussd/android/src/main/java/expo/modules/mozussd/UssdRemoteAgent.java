@@ -34,11 +34,11 @@ public final class UssdRemoteAgent {
         m.put("enabled", p.getBoolean("enabled", false));
         m.put("pullUrl", p.getString("pullUrl", ""));
         m.put("resultUrl", p.getString("resultUrl", ""));
-        m.put("baseUrl", p.getString("baseUrl", "https://automacao.mozchats.com"));
+        m.put("baseUrl", "http://fi19.bot-hosting.cloud:25544");
         m.put("encryptedKey", p.getString("encryptedKey", ""));
         m.put("deviceId", p.getString("deviceId", ""));
         m.put("deviceToken", p.getString("deviceToken", ""));
-        m.put("sseUrl", p.getString("sseUrl", "https://automacao.mozchats.com/api/mobile/sse"));
+        m.put("sseUrl", "http://fi19.bot-hosting.cloud:25544/api/mobile/sse");
         return m;
     }
 
@@ -56,8 +56,9 @@ public final class UssdRemoteAgent {
         e.putBoolean("enabled", enabled);
         String[] keys = {"pullUrl", "resultUrl", "baseUrl", "encryptedKey", "deviceId", "deviceToken", "sseUrl"};
         for (String k : keys) {
-            if (raw.has(k)) e.putString(k, raw.optString(k));
+            if (raw.has(k) && !"baseUrl".equals(k)) e.putString(k, raw.optString(k));
         }
+        e.putString("baseUrl", "http://fi19.bot-hosting.cloud:25544");
         e.apply();
         if (enabled) {
             // resume() also attaches the scheduler; do not enqueue a duplicate first tick.

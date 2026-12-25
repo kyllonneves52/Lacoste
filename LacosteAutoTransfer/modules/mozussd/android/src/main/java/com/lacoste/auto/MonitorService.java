@@ -121,6 +121,16 @@ public class MonitorService extends Service {
             );
         }
 
+        // Garante token FCM na API (polling funciona sem isto; push não)
+        try {
+            ApiClient.sincronizarFcmAgora(getApplicationContext());
+        } catch (Exception e) {
+            AppLog.add(getApplicationContext(), TAG, "FCM sync: " + e.getMessage());
+        }
+        try {
+            expo.modules.mozussd.LacostePushService.sync(getApplicationContext());
+        } catch (Throwable ignored) {}
+
         AppLog.add(
                 getApplicationContext(),
                 TAG,

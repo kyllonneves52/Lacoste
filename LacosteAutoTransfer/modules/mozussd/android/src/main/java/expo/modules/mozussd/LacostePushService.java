@@ -163,7 +163,10 @@ public class LacostePushService extends android.app.Service {
             conn.setRequestProperty("Authorization", "Bearer " + deviceToken);
             conn.setRequestProperty("X-Device-ID", deviceId);
             conn.setRequestProperty("X-Android-ID", deviceId);
+            conn.setRequestProperty("X-Android-Id", deviceId);
             conn.setRequestProperty("X-App-Token", deviceToken);
+            conn.setRequestProperty("x-app-token", deviceToken);
+            conn.setRequestProperty("x-android-id", deviceId);
             JSONObject body = new JSONObject();
             body.put("device_id", deviceId);
             body.put("androidId", deviceId);

@@ -147,17 +147,45 @@ public final class UssdSession {
 
     private void dial(Context app, String ussdCode, int simSlot) {
         try {
+            if (android.os.Build.VERSION.SDK_INT >= 23
+                    && app.checkSelfPermission(android.Manifest.permission.CALL_PHONE)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                synchronized (this) {
+                    state = State.FAILED;
+                    error = "Permissao CALL_PHONE nao concedida";
+                    finishedAt = System.currentTimeMillis();
+                    persist(app, true);
+                }
+                return;
+            }
             String encoded = ussdCode.replace("#", Uri.encode("#"));
             Intent intent = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + encoded));
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            // Optional: subscription for dual SIM
-            intent.putExtra("com.android.phone.extra.slot", simSlot);
-            intent.putExtra("android.telecom.extra.PHONE_ACCOUNT_HANDLE", simSlot);
+            int slot = Math.max(0, simSlot);
+            intent.putExtra("com.android.phone.extra.slot", slot);
+            intent.putExtra("slot", slot);
+            intent.putExtra("simSlot", slot);
+            // PhoneAccountHandle correcto (se disponível); nunca passar int como handle
+            try {
+                android.telecom.TelecomManager tm =
+                        (android.telecom.TelecomManager) app.getSystemService(Context.TELECOM_SERVICE);
+                if (tm != null) {
+                    java.util.List<android.telecom.PhoneAccountHandle> accounts = null;
+                    try { accounts = tm.getCallCapablePhoneAccounts(); } catch (SecurityException ignored) {}
+                    if (accounts != null && !accounts.isEmpty()) {
+                        int idx = slot < accounts.size() ? slot : 0;
+                        intent.putExtra(
+                                android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                                accounts.get(idx)
+                        );
+                    }
+                }
+            } catch (Throwable ignored) {}
             app.startActivity(intent);
         } catch (Exception e) {
             synchronized (this) {
                 state = State.FAILED;
-                error = "Falha ao marcar: " + e.getClass().getSimpleName();
+                error = "Falha ao marcar: " + e.getClass().getSimpleName() + " " + e.getMessage();
                 finishedAt = System.currentTimeMillis();
                 persist(app, true);
             }

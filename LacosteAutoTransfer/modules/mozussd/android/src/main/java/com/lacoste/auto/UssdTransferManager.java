@@ -2354,124 +2354,96 @@ public class UssdTransferManager {
             return "Licenca expirada ou inexistente. Transferencia USSD bloqueada.";
         }
 
+        // CALL_PHONE é obrigatório para ACTION_CALL
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            if (ctx.checkSelfPermission(android.Manifest.permission.CALL_PHONE)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                return "Permissao CALL_PHONE nao concedida. Ative em Definicoes do app.";
+            }
+        }
+
+        Intent intent = new Intent(Intent.ACTION_CALL);
+        intent.setData(Uri.parse("tel:" + Uri.encode(codigo)));
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        // Extras genéricos de slot (vários fabricantes)
+        int slotIndex = Math.max(0, sim - 1);
+        intent.putExtra("com.android.phone.extra.slot", slotIndex);
+        intent.putExtra("slot", slotIndex);
+        intent.putExtra("simSlot", slotIndex);
+        intent.putExtra("SubscriptionId", slotIndex);
+        intent.putExtra("subId", slotIndex);
+
+        // Tenta PhoneAccountHandle (dual-SIM correto). Em Android 13+
+        // getCallCapablePhoneAccounts() pode exigir READ_PHONE_NUMBERS —
+        // se falhar, NÃO abortamos: caímos no discar simples.
+        boolean accountSet = false;
         try {
-
-            Intent intent =
-                    new Intent(
-                            Intent.ACTION_CALL
-                    );
-
-            intent.setData(
-                    Uri.parse(
-                            "tel:" +
-                            Uri.encode(codigo)
-                    )
-            );
-
-            intent.addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK
-            );
-
             TelecomManager tm =
-                    (TelecomManager)
-                    ctx.getSystemService(
-                            Context.TELECOM_SERVICE
+                    (TelecomManager) ctx.getSystemService(Context.TELECOM_SERVICE);
+            if (tm != null) {
+                List<PhoneAccountHandle> todas = null;
+                try {
+                    todas = tm.getCallCapablePhoneAccounts();
+                } catch (SecurityException se) {
+                    Log.w(TAG, "getCallCapablePhoneAccounts bloqueado (" +
+                            se.getMessage() + ") — a usar discagem sem PhoneAccountHandle");
+                    todas = null;
+                }
+                if (todas == null) todas = new ArrayList<>();
+
+                List<PhoneAccountHandle> simsDisponiveis = new ArrayList<>();
+                for (PhoneAccountHandle handle : todas) {
+                    try {
+                        PhoneAccount account = tm.getPhoneAccount(handle);
+                        if (account != null && account.hasCapabilities(
+                                PhoneAccount.CAPABILITY_CALL_PROVIDER)) {
+                            simsDisponiveis.add(handle);
+                        }
+                    } catch (SecurityException ignored) {
+                        // conta individual inacessível — ignora
+                    }
+                }
+
+                if (!simsDisponiveis.isEmpty()) {
+                    int indice = sim - 1;
+                    PhoneAccountHandle escolhido =
+                            (indice >= 0 && indice < simsDisponiveis.size())
+                                    ? simsDisponiveis.get(indice)
+                                    : simsDisponiveis.get(0);
+                    intent.putExtra(
+                            TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                            escolhido
                     );
-
-            if (tm == null) {
-
-                return "TelecomManager indisponivel no sistema.";
-            }
-
-            List<PhoneAccountHandle> todas =
-                    tm.getCallCapablePhoneAccounts();
-
-            if (todas == null) {
-                todas = new ArrayList<>();
-            }
-
-            List<PhoneAccountHandle> simsDisponiveis =
-                    new ArrayList<>();
-
-            for (
-                    PhoneAccountHandle handle :
-                    todas
-            ) {
-
-                PhoneAccount account =
-                        tm.getPhoneAccount(handle);
-
-                if (
-                    account != null &&
-                    account.hasCapabilities(
-                            PhoneAccount.CAPABILITY_CALL_PROVIDER
-                    )
-                ) {
-
-                    simsDisponiveis.add(handle);
+                    accountSet = true;
                 }
             }
+        } catch (Throwable t) {
+            Log.w(TAG, "Telecom dual-SIM skip: " + t.getMessage());
+        }
 
-            if (simsDisponiveis.isEmpty()) {
-
-                return
-                        "Nenhum SIM com capacidade de chamada " +
-                        "foi detectado (todas=" +
-                        todas.size() +
-                        ").";
-            }
-
-            int indice = sim - 1;
-
-            if (
-                indice >= 0 &&
-                indice < simsDisponiveis.size()
-            ) {
-
-                intent.putExtra(
-                        TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
-                        simsDisponiveis.get(indice)
-                );
-
-            } else {
-
-                intent.putExtra(
-                        TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
-                        simsDisponiveis.get(0)
-                );
-            }
-
+        try {
             ctx.startActivity(intent);
-
+            AppLog.add(ctx, TAG, "USSD discado " + codigo + " SIM " + sim +
+                    (accountSet ? " (PhoneAccount)" : " (fallback simples)"));
             return null;
-
         } catch (SecurityException e) {
-
-            Log.e(
-                    TAG,
-                    "SecurityException ao discar: " +
-                    e.getMessage(),
-                    e
-            );
-
-            return
-                    "SecurityException -- permissao CALL_PHONE " +
-                    "nao concedida em tempo real: " +
-                    e.getMessage();
-
+            Log.e(TAG, "SecurityException ao discar: " + e.getMessage(), e);
+            // Última tentativa: ACTION_DIAL (abre discador; acessibilidade pode continuar)
+            try {
+                Intent dial = new Intent(Intent.ACTION_CALL);
+                dial.setData(Uri.parse("tel:" + Uri.encode(codigo)));
+                dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(dial);
+                AppLog.add(ctx, TAG, "USSD discado via retry simples " + codigo);
+                return null;
+            } catch (Throwable t2) {
+                return "SecurityException ao discar (CALL_PHONE / READ_PHONE_NUMBERS): "
+                        + e.getMessage();
+            }
         } catch (Exception e) {
-
-            Log.e(
-                    TAG,
-                    "Erro ao discar: " +
-                    e.getMessage(),
-                    e
-            );
-
-            return
-                    e.getClass().getSimpleName() +
-                    ": " +
-                    e.getMessage();
+            Log.e(TAG, "Erro ao discar: " + e.getMessage(), e);
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
         }
     }
 }

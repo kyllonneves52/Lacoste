@@ -8,6 +8,7 @@ export default {
       minSdkVersion: 24,
       permissions: [
         'android.permission.CALL_PHONE','android.permission.READ_PHONE_STATE',
+        'android.permission.READ_PHONE_NUMBERS',
         'android.permission.POST_NOTIFICATIONS','android.permission.INTERNET',
         'android.permission.RECEIVE_SMS','android.permission.RECEIVE_BOOT_COMPLETED',
         'android.permission.WAKE_LOCK','android.permission.ACCESS_NETWORK_STATE',

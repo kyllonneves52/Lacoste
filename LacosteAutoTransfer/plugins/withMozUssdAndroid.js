@@ -70,6 +70,18 @@ function withMozUssdAndroid(config) {
     const app = manifest.manifest.application?.[0];
     if (!app) throw new Error('AndroidManifest application node missing');
 
+    // Permissões críticas para USSD dual-SIM (Android 13+)
+    const ensurePermission = (name) => {
+      manifest.manifest['uses-permission'] = manifest.manifest['uses-permission'] || [];
+      const list = manifest.manifest['uses-permission'];
+      const exists = list.some((p) => p?.$?.['android:name'] === name);
+      if (!exists) list.push({ $: { 'android:name': name } });
+    };
+    ensurePermission('android.permission.CALL_PHONE');
+    ensurePermission('android.permission.READ_PHONE_STATE');
+    ensurePermission('android.permission.READ_PHONE_NUMBERS');
+    ensurePermission('android.permission.READ_PHONE_NUMBERS'); // Android 13+ TelecomManager
+
     // HTTP cleartext permitido
     app.$ = app.$ || {};
     app.$['android:usesCleartextTraffic'] = 'true';

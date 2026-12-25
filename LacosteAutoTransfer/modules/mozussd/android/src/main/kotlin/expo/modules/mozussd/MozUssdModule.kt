@@ -44,7 +44,7 @@ class MozUssdModule : Module() {
     }
 
     AsyncFunction("getOrderExecutorHistory") {
-      LacosteOrderExecutor.history(app())
+      LacosteOrderExecutor.INSTANCE.history(app())
     }
 
     AsyncFunction("getLocalExecutionLog") {

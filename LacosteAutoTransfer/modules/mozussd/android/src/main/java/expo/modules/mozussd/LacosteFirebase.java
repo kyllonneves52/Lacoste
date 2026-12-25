@@ -10,7 +10,7 @@ import android.util.Log;
 public final class LacosteFirebase {
     private static final String TAG = "LacosteFirebase";
     // google-services.json (project lacoste-auto / package com.lacoste.auto)
-    private static final String API_KEY = "AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU";
+    private static final String API_KEY = "AIzaSyD-IAivEoY9YbFLv9kS1xCz7NORYWjUweyU";
     private static final String APP_ID = "1:417979947808:android:9178109ced005284555545";
     private static final String PROJECT_ID = "lacoste-auto";
     private static final String SENDER_ID = "417979947808";

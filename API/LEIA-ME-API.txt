@@ -1,0 +1,5 @@
+API — BACKEND
+
+Esta pasta contém o projeto de backend separado. Verifique package.json, README e .env.example.
+As migrações PostgreSQL estão em migrations/ e os testes em test/.
+Configure as variáveis de ambiente antes de iniciar. Não há credenciais novas inventadas neste pacote.

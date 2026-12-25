@@ -1,0 +1,2 @@
+export const transitions={created:['payment_pending','paid','waiting_verification','cancelled'],payment_pending:['paid','waiting_verification','cancelled'],waiting_verification:['queued','failed','cancelled'],paid:['queued','cancelled'],queued:['sent','cancelled'],sent:['received','uncertain','failed'],received:['running','uncertain','failed'],running:['completed','failed','uncertain'],uncertain:[],completed:[],failed:[],cancelled:[]};
+export function canTransition(from,to){return (transitions[from]||[]).includes(to)}

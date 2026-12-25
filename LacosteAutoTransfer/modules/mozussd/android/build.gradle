@@ -20,7 +20,7 @@ android {
   defaultConfig {
     consumerProguardFiles 'consumer-rules.pro'
     minSdkVersion rootProject.ext.has('minSdkVersion') ? rootProject.ext.minSdkVersion : 24
-    def fApi = rootProject.findProperty('LACOSTE_FIREBASE_API_KEY') ?: 'AIzaSyD-IAivEoY9bFLv9kS1xCz7NORYWjUweyU'
+    def fApi = rootProject.findProperty('LACOSTE_FIREBASE_API_KEY') ?: 'AIzaSyD-IAivEoY9YbFLv9kS1xCz7NORYWjUweyU'
     def fApp = rootProject.findProperty('LACOSTE_FIREBASE_APP_ID') ?: '1:417979947808:android:9178109ced005284555545'
     def fProject = rootProject.findProperty('LACOSTE_FIREBASE_PROJECT_ID') ?: 'lacoste-auto'
     def fSender = rootProject.findProperty('LACOSTE_FIREBASE_SENDER_ID') ?: '417979947808'

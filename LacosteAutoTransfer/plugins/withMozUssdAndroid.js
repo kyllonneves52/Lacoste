@@ -28,11 +28,31 @@ function ensureNetworkSecurityConfig(projectRoot) {
   fs.writeFileSync(nsc, content);
 }
 
+/** Copia google-services.json para android/app/ (necessário para FCM / Firebase). */
+function ensureGoogleServicesJson(projectRoot) {
+  const candidates = [
+    path.join(projectRoot, 'android-config', 'google-services.json'),
+    path.join(projectRoot, 'google-services.json'),
+  ];
+  const destDir = path.join(projectRoot, 'android', 'app');
+  const dest = path.join(destDir, 'google-services.json');
+  for (const src of candidates) {
+    if (fs.existsSync(src)) {
+      fs.mkdirSync(destDir, { recursive: true });
+      fs.copyFileSync(src, dest);
+      console.log('[withMozUssdAndroid] google-services.json -> android/app/');
+      return;
+    }
+  }
+  console.warn('[withMozUssdAndroid] google-services.json não encontrado em android-config/');
+}
+
 function withMozUssdAndroid(config) {
   config = withDangerousMod(config, [
     'android',
     async (cfg) => {
       ensureNetworkSecurityConfig(cfg.modRequest.projectRoot);
+      ensureGoogleServicesJson(cfg.modRequest.projectRoot);
       return cfg;
     },
   ]);

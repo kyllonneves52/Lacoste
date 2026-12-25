@@ -112,7 +112,9 @@ public final class MozUssdFacade {
 
   public static Map<String, Object> orderExecutorStatus(Context c) {
     try {
-      @SuppressWarnings("unchecked") Map<String, Object> result = (Map<String, Object>) call(instance("LacosteOrderExecutor"), "status", new Class<?>[]{Context.class}, c);
+      // Referência directa evita ClassNotFoundException se R8 falhar nas keep rules
+      @SuppressWarnings("unchecked") Map<String, Object> result =
+          (Map<String, Object>) LacosteOrderExecutor.INSTANCE.status(c);
       return result;
     } catch (Throwable t) {
       Map<String, Object> out = new HashMap<>();
@@ -125,7 +127,7 @@ public final class MozUssdFacade {
 
   @SuppressWarnings("unchecked")
   public static List<Map<String, Object>> orderHistory(Context c) {
-    try { return (List<Map<String, Object>>) call(instance("LacosteOrderExecutor"), "history", new Class<?>[]{Context.class}, c); }
+    try { return LacosteOrderExecutor.INSTANCE.history(c); }
     catch (Throwable t) { return Collections.emptyList(); }
   }
 

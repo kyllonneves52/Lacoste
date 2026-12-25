@@ -134,10 +134,20 @@ public class MonitorService extends Service {
             int flags,
             int startId
     ) {
-
-        if (intent != null && ACTION_WAKE.equals(intent.getAction())) {
-            Context ctx = getApplicationContext();
-            if (ApiClient.identidadeLocalValida(ctx) && LicenseManager.estaAtivado(ctx) && Prefs.getComunicacaoAtiva(ctx) && temSimDisponivel(ctx) && !processandoPedido) {
+        Context ctx = getApplicationContext();
+        // Qualquer start/wake tenta a fila (FCM, poll, boot, UI)
+        boolean wake = intent == null || intent.getAction() == null
+                || ACTION_WAKE.equals(intent.getAction())
+                || Intent.ACTION_RUN.equals(intent.getAction());
+        if (wake && !processandoPedido) {
+            if (!ApiClient.identidadeLocalValida(ctx)) {
+                AppLog.add(ctx, TAG, "WAKE ignorado: identidade local inválida");
+            } else if (!LicenseManager.estaAtivado(ctx)) {
+                AppLog.add(ctx, TAG, "WAKE ignorado: LicenseManager não activado (falta token/baseUrl)");
+            } else if (!Prefs.getComunicacaoAtiva(ctx)) {
+                AppLog.add(ctx, TAG, "WAKE ignorado: comunicação inactiva");
+            } else {
+                // Já NÃO bloqueia por temSimDisponivel (Vodacom) — isso impedia ver pedidos
                 consultarFila(ctx);
             }
         }
@@ -171,14 +181,8 @@ public class MonitorService extends Service {
     }
 
     private boolean temSimDisponivel(Context ctx) {
-        for (int sim = 1; sim <= 2; sim++) {
-            try {
-                if (Prefs.getTransferenciasRestantes(ctx, sim) > 0 && UssdTransferManager.simEhVodacom(ctx, sim)) return true;
-            } catch (Exception e) {
-                AppLog.add(ctx, TAG, "Erro ao verificar SIM " + sim + ": " + e.getMessage());
-            }
-        }
-        return false;
+        // Não bloquear a fila por operadora. O UssdTransferManager trata falhas de SIM.
+        return true;
     }
 
     private void consultarFila(final Context ctx) {

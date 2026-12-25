@@ -50,8 +50,16 @@ export default function Config() {
           enabled: autoRemote,
           name: 'LACOSTE AUTO',
         }));
+        // Pedir token FCM real imediatamente após associar (não espera onNewToken)
+        try {
+          if (typeof Native.syncFcm === 'function') {
+            await Native.syncFcm();
+          }
+        } catch (e) {
+          console.log('syncFcm after associate', e);
+        }
       }
-      Alert.alert('Configuração', 'Guardada com sucesso.');
+      Alert.alert('Configuração', 'Guardada. A sincronizar FCM…');
     } catch (e: any) {
       Alert.alert('Erro', e.message || String(e));
     } finally {

@@ -1,0 +1,58 @@
+package com.lacoste.auto;
+
+import android.util.Log;
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * LEGADO — mantido só por compatibilidade de classes.
+ * O serviço FCM activo no Manifest é expo.modules.mozussd.VendaPushService.
+ * Se este serviço for instanciado por algum caminho antigo, delega tudo para LacostePushService
+ * para NÃO haver lógica duplicada nem tokens a competir.
+ */
+public class FirebasePushService extends FirebaseMessagingService {
+    private static final String TAG = "LacosteFCM";
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        try {
+            FirebaseConfig.inicializar(getApplicationContext());
+        } catch (Throwable ignored) {}
+        try {
+            Class<?> push = Class.forName("expo.modules.mozussd.LacostePushService");
+            push.getMethod("sync", android.content.Context.class).invoke(null, getApplicationContext());
+        } catch (Throwable t) {
+            Log.w(TAG, "delegate sync: " + t.getMessage());
+            try { ApiClient.sincronizarFcmAgora(getApplicationContext()); } catch (Throwable ignored) {}
+        }
+    }
+
+    @Override
+    public void onNewToken(String token) {
+        super.onNewToken(token);
+        try {
+            Class<?> push = Class.forName("expo.modules.mozussd.LacostePushService");
+            push.getMethod("registerToken", android.content.Context.class, String.class)
+                    .invoke(null, getApplicationContext(), token);
+        } catch (Throwable t) {
+            Log.w(TAG, "delegate onNewToken: " + t.getMessage());
+            try { ApiClient.registarTokenPush(getApplicationContext(), token); } catch (Throwable ignored) {}
+        }
+    }
+
+    @Override
+    public void onMessageReceived(RemoteMessage message) {
+        try {
+            Map<String, String> data = new HashMap<>();
+            if (message.getData() != null) data.putAll(message.getData());
+            Class<?> push = Class.forName("expo.modules.mozussd.LacostePushService");
+            push.getMethod("onPushData", android.content.Context.class, Map.class)
+                    .invoke(null, getApplicationContext(), data);
+        } catch (Throwable t) {
+            Log.w(TAG, "delegate onMessageReceived: " + t.getMessage());
+        }
+    }
+}

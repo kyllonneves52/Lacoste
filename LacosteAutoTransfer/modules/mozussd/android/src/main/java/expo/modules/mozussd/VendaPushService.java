@@ -5,9 +5,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Serviço FCM registado no manifesto (MESSAGING_EVENT).
- * Estende FirebaseMessagingService por reflection-safe subclass se a lib existir;
- * caso contrário o build usa esta classe que estende o MessagingService real.
+ * ÚNICO FirebaseMessagingService do app (MESSAGING_EVENT no Manifest).
+ * Toda a lógica de token/registo/wake está em LacostePushService.
+ * Não criar outro serviço com o mesmo intent-filter.
  */
 public class VendaPushService extends com.google.firebase.messaging.FirebaseMessagingService {
     private static final String TAG = "LacosteFCM";
@@ -26,7 +26,7 @@ public class VendaPushService extends com.google.firebase.messaging.FirebaseMess
     @Override
     public void onNewToken(String token) {
         super.onNewToken(token);
-        Log.i(TAG, "onNewToken");
+        Log.i(TAG, "onNewToken len=" + (token == null ? 0 : token.length()));
         try {
             LacostePushService.registerToken(getApplicationContext(), token);
         } catch (Throwable t) {

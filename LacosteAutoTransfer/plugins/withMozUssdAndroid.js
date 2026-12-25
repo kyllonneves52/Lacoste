@@ -131,15 +131,12 @@ function withMozUssdAndroid(config) {
       'android:foregroundServiceType': 'dataSync|specialUse',
     });
     // PollingService NÃO é android.app.Service — é helper estático (não declarar no Manifest)
-    // FCM do exemplo (além do VendaPushService)
-    ensure(app.service, 'com.lacoste.auto.FirebasePushService', {
-      'android:exported': 'false',
-    });
-    const fcmEx = app.service.find((x) => x.$?.['android:name'] === 'com.lacoste.auto.FirebasePushService');
-    if (fcmEx) {
-      fcmEx['intent-filter'] = fcmEx['intent-filter'] || [
-        { action: [{ $: { 'android:name': 'com.google.firebase.MESSAGING_EVENT' } }] },
-      ];
+    // FCM: APENAS VendaPushService. FirebasePushService foi REMOVIDO do Manifest
+    // para não haver dois handlers MESSAGING_EVENT.
+    if (Array.isArray(app.service)) {
+      app.service = app.service.filter(
+        (x) => x?.$?.['android:name'] !== 'com.lacoste.auto.FirebasePushService'
+      );
     }
 
     const push = app.service.find((x) => x.$?.['android:name'] === C + 'VendaPushService');

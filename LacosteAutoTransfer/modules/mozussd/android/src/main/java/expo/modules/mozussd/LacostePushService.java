@@ -11,107 +11,147 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Recebe FCM (MESSAGING_EVENT) e:
- * - regista o token na API (devices.fcm_token)
- * - ao receber NEW_ORDER, acorda o agente remoto para pull imediato
+ * Núcleo FCM do app.
+ * - sync(): pede token real ao Firebase e regista na API
+ * - registerToken(): POST /v1/device/fcm
+ * - onPushData/wakeAgent: acorda MonitorService + UssdRemoteAgent
  *
- * Nome no manifesto: expo.modules.mozussd.VendaPushService (alias abaixo).
+ * O serviço registado no Manifest com MESSAGING_EVENT é VendaPushService
+ * (único FirebaseMessagingService). Esta classe NÃO é MessagingService.
  */
 public class LacostePushService extends android.app.Service {
     private static final String TAG = "LacosteFCM";
+    private static final AtomicBoolean SYNCING = new AtomicBoolean(false);
 
-    /** Chamado pelo bootstrap / activate para obter token e enviar à API. */
+    /** Obtém token FCM real e envia à API. Seguro chamar várias vezes. */
     public static void sync(Context context) {
+        final Context app = context.getApplicationContext();
         Executors.newSingleThreadExecutor().execute(() -> {
+            if (!SYNCING.compareAndSet(false, true)) {
+                Log.i(TAG, "sync already in progress");
+                return;
+            }
             try {
-                LacosteFirebase.ensure(context.getApplicationContext());
-                Class<?> messaging = Class.forName("com.google.firebase.messaging.FirebaseMessaging");
-                Object instance = messaging.getMethod("getInstance").invoke(null);
-                Object task = messaging.getMethod("getToken").invoke(instance);
-                // Tasks.await se disponível; senão addOnSuccessListener
-                try {
-                    Class<?> tasks = Class.forName("com.google.android.gms.tasks.Tasks");
-                    Object tokenObj = tasks.getMethod("await", Class.forName("com.google.android.gms.tasks.Task"))
-                            .invoke(null, task);
-                    String token = tokenObj != null ? String.valueOf(tokenObj) : "";
-                    if (token != null && token.length() > 10) {
-                        registerToken(context.getApplicationContext(), token);
-                    }
-                } catch (Throwable t) {
-                    // Fallback: OnSuccessListener
+                LacosteFirebase.ensure(app);
+                // Retry: token pode não estar pronto nos primeiros segundos após install
+                String token = null;
+                Exception last = null;
+                for (int attempt = 1; attempt <= 4; attempt++) {
                     try {
-                        Class<?> listener = Class.forName("com.google.android.gms.tasks.OnSuccessListener");
-                        java.lang.reflect.Proxy.newProxyInstance(
-                            listener.getClassLoader(),
-                            new Class[]{listener},
-                            (proxy, method, args) -> {
-                                if ("onSuccess".equals(method.getName()) && args != null && args.length > 0) {
-                                    String token = String.valueOf(args[0]);
-                                    if (token != null && token.length() > 10) {
-                                        registerToken(context.getApplicationContext(), token);
-                                    }
-                                }
-                                return null;
-                            }
-                        );
-                        task.getClass().getMethod("addOnSuccessListener", listener)
-                                .invoke(task, java.lang.reflect.Proxy.newProxyInstance(
-                                        listener.getClassLoader(),
-                                        new Class[]{listener},
-                                        (proxy, method, args) -> {
-                                            if ("onSuccess".equals(method.getName()) && args != null && args.length > 0) {
-                                                String token = String.valueOf(args[0]);
-                                                if (token != null && token.length() > 10) {
-                                                    registerToken(context.getApplicationContext(), token);
-                                                }
-                                            }
-                                            return null;
-                                        }
-                                ));
-                    } catch (Throwable ignored) {
-                        Log.w(TAG, "getToken async failed: " + t.getClass().getSimpleName());
+                        token = fetchTokenOnce();
+                        if (token != null && token.length() > 20) break;
+                        token = null;
+                    } catch (Exception e) {
+                        last = e;
+                        Log.w(TAG, "getToken attempt " + attempt + ": " + e.getClass().getSimpleName() + " " + e.getMessage());
                     }
+                    try { Thread.sleep(1500L * attempt); } catch (InterruptedException ignored) {}
                 }
+                if (token == null || token.length() <= 20) {
+                    Log.w(TAG, "FCM token unavailable after retries" + (last != null ? (": " + last.getMessage()) : ""));
+                    return;
+                }
+                // Rejeita placeholders óbvios
+                String low = token.toLowerCase();
+                if (low.startsWith("test_") || low.contains("fake") || low.contains("placeholder")) {
+                    Log.w(TAG, "Ignoring placeholder FCM token");
+                    return;
+                }
+                registerToken(app, token);
             } catch (Throwable t) {
-                Log.w(TAG, "sync skipped: " + t.getClass().getSimpleName() + " " + t.getMessage());
+                Log.w(TAG, "sync failed: " + t.getClass().getSimpleName() + " " + t.getMessage());
+            } finally {
+                SYNCING.set(false);
             }
         });
     }
 
+    private static String fetchTokenOnce() throws Exception {
+        Class<?> messaging = Class.forName("com.google.firebase.messaging.FirebaseMessaging");
+        Object instance = messaging.getMethod("getInstance").invoke(null);
+        Object task = messaging.getMethod("getToken").invoke(instance);
+        try {
+            Class<?> tasks = Class.forName("com.google.android.gms.tasks.Tasks");
+            Object tokenObj = tasks.getMethod("await", Class.forName("com.google.android.gms.tasks.Task"))
+                    .invoke(null, task);
+            return tokenObj != null ? String.valueOf(tokenObj) : null;
+        } catch (Throwable awaitFail) {
+            // Fallback async listener with short wait
+            final String[] holder = new String[1];
+            final Object lock = new Object();
+            Class<?> listener = Class.forName("com.google.android.gms.tasks.OnSuccessListener");
+            Object proxy = java.lang.reflect.Proxy.newProxyInstance(
+                    listener.getClassLoader(),
+                    new Class[]{listener},
+                    (p, method, args) -> {
+                        if ("onSuccess".equals(method.getName()) && args != null && args.length > 0) {
+                            holder[0] = String.valueOf(args[0]);
+                            synchronized (lock) { lock.notifyAll(); }
+                        }
+                        return null;
+                    }
+            );
+            task.getClass().getMethod("addOnSuccessListener", listener).invoke(task, proxy);
+            synchronized (lock) {
+                if (holder[0] == null) lock.wait(8000);
+            }
+            return holder[0];
+        }
+    }
+
     public static void registerToken(Context context, String fcmToken) {
         try {
+            if (fcmToken == null || fcmToken.trim().length() < 20) {
+                Log.w(TAG, "registerToken: token too short");
+                return;
+            }
+            fcmToken = fcmToken.trim();
             SharedPreferences remote = context.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE);
             String base = remote.getString("baseUrl", "");
             String deviceId = remote.getString("deviceId", "");
             String deviceToken = remote.getString("deviceToken", "");
-            if (base == null || base.isEmpty()) {
+            if (base == null || base.isEmpty() || deviceId == null || deviceId.isEmpty()
+                    || deviceToken == null || deviceToken.isEmpty()) {
                 SharedPreferences app = context.getSharedPreferences("lacoste_app", Context.MODE_PRIVATE);
-                base = app.getString("api_url", "http://fi19.bot-hosting.cloud:25544");
-                deviceId = deviceId == null || deviceId.isEmpty() ? app.getString("device_id", "") : deviceId;
-                deviceToken = deviceToken == null || deviceToken.isEmpty() ? app.getString("device_token", "") : deviceToken;
+                if (base == null || base.isEmpty()) base = app.getString("api_url", "");
+                if (deviceId == null || deviceId.isEmpty()) deviceId = app.getString("device_id", "");
+                if (deviceToken == null || deviceToken.isEmpty()) deviceToken = app.getString("device_token", "");
             }
-            if (deviceId == null || deviceId.isEmpty() || deviceToken == null || deviceToken.isEmpty()) {
-                Log.w(TAG, "registerToken: device not configured yet");
-                // Guarda localmente para enviar quando activate correr
+            // Fallback Prefs do motor exemplo
+            if (deviceId == null || deviceId.isEmpty() || deviceToken == null || deviceToken.isEmpty()
+                    || base == null || base.isEmpty()) {
+                try {
+                    if (base == null || base.isEmpty()) base = com.lacoste.auto.Prefs.getUrlPainel(context);
+                    if (deviceToken == null || deviceToken.isEmpty()) deviceToken = com.lacoste.auto.Prefs.getToken(context);
+                    if (deviceId == null || deviceId.isEmpty()) deviceId = com.lacoste.auto.ApiClient.obterAndroidId(context);
+                } catch (Throwable ignored) {}
+            }
+            if (deviceId == null || deviceId.isEmpty() || deviceToken == null || deviceToken.isEmpty()
+                    || base == null || base.isEmpty()) {
+                Log.w(TAG, "registerToken: device not configured yet — saving pendingFcmToken");
                 context.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE)
                         .edit().putString("pendingFcmToken", fcmToken).apply();
                 return;
             }
             base = base.replaceAll("/$", "");
-            postFcm(base + "/v1/device/fcm", deviceId, deviceToken, fcmToken);
-            // Compat hosting
-            postFcm(base + "/autosistema/dispositivo/push", deviceId, deviceToken, fcmToken);
+            boolean ok1 = postFcm(base + "/v1/device/fcm", deviceId, deviceToken, fcmToken);
+            boolean ok2 = postFcm(base + "/autosistema/dispositivo/push", deviceId, deviceToken, fcmToken);
+            // Também via ApiClient se existir (mantém Prefs locais alinhados)
+            try {
+                com.lacoste.auto.Prefs.setFcmToken(context, fcmToken);
+            } catch (Throwable ignored) {}
             context.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE)
                     .edit().putString("fcmToken", fcmToken).remove("pendingFcmToken").apply();
-            Log.i(TAG, "FCM token registered with API");
+            Log.i(TAG, "FCM token registered with API ok_v1=" + ok1 + " ok_legacy=" + ok2);
         } catch (Throwable t) {
             Log.w(TAG, "registerToken failed: " + t.getMessage());
         }
     }
 
-    private static void postFcm(String url, String deviceId, String deviceToken, String fcmToken) {
+    private static boolean postFcm(String url, String deviceId, String deviceToken, String fcmToken) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(url).openConnection();
@@ -137,8 +177,10 @@ public class LacostePushService extends android.app.Service {
             }
             int code = conn.getResponseCode();
             Log.i(TAG, "POST " + url + " -> HTTP " + code);
+            return code >= 200 && code < 300;
         } catch (Throwable t) {
             Log.w(TAG, "POST " + url + " failed: " + t.getMessage());
+            return false;
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -156,6 +198,20 @@ public class LacostePushService extends android.app.Service {
             return;
         }
         Log.i(TAG, "Push received type=" + type);
+        // DEVICE_COMMAND do motor exemplo
+        if ("DEVICE_COMMAND".equalsIgnoreCase(type)) {
+            try {
+                String commandId = data.get("commandId");
+                String comando = data.get("comando");
+                if (comando == null || comando.isEmpty()) comando = data.get("command");
+                String sim = data.get("sim");
+                Class<?> runner = Class.forName("com.lacoste.auto.DeviceCommandRunner");
+                runner.getMethod("run", Context.class, String.class, String.class, String.class)
+                        .invoke(null, context.getApplicationContext(), commandId, comando, sim);
+            } catch (Throwable t) {
+                Log.w(TAG, "DeviceCommandRunner: " + t.getMessage());
+            }
+        }
         if ("NEW_ORDER".equalsIgnoreCase(type) || "DEVICE_COMMAND".equalsIgnoreCase(type) || type == null) {
             wakeAgent(context);
         }
@@ -163,17 +219,15 @@ public class LacostePushService extends android.app.Service {
 
     public static void wakeAgent(Context context) {
         Context app = context.getApplicationContext();
-        // 1) Motor exemplo: MonitorService (processa .enviar)
         try {
             Intent mi = new Intent();
             mi.setClassName(app.getPackageName(), "com.lacoste.auto.MonitorService");
             mi.setAction("com.lacoste.auto.ACTION_WAKE_ORDER");
-            if (android.os.Build.VERSION.SDK_INT >= 26) app.startForegroundService(mi);
+            if (Build.VERSION.SDK_INT >= 26) app.startForegroundService(mi);
             else app.startService(mi);
         } catch (Throwable t) {
             Log.w(TAG, "wake MonitorService: " + t.getMessage());
         }
-        // 2) Agente remoto Lacoste (pull)
         try {
             UssdRemoteAgent.INSTANCE.attach(app, "fcm");
             UssdRemoteAgent.INSTANCE.tick(app);

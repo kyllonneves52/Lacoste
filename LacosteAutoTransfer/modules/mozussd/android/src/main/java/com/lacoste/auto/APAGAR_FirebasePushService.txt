@@ -1,0 +1,8 @@
+APAGA ESTE FICHEIRO E TAMBÉM:
+  FirebasePushService.java
+
+Motivo: só deve existir UM FirebaseMessagingService no app:
+  expo.modules.mozussd.VendaPushService
+
+Se FirebasePushService.java ainda existir no projecto, apaga-o (ou renomeia para .disabled)
+antes do rebuild. O plugin withMozUssdAndroid.js já remove a entrada do Manifest.

@@ -24,8 +24,11 @@ export default function Ativacao() {
 
   useEffect(() => {
     (async () => {
-      const id = String(Application.androidId || '').trim();
-      setAndroidId(id);
+      let id = '';
+      try { id = String(await Native?.getAndroidId?.() || '').trim(); } catch {}
+      if (!id) { try { id = String(Application.androidId || '').trim(); } catch {} }
+      if (id && id.length >= 8) { setAndroidId(id); try { await AsyncStorage.setItem('device_id', id); } catch {} }
+      else setErro('Não foi possível ler o Android ID real deste aparelho. Fecha e abre o app novamente.');
       try {
         const vals = await AsyncStorage.multiGet(['device_token', 'group_id', 'license_expires_at']);
         if (vals[0][1]) setToken(vals[0][1]);
@@ -35,7 +38,7 @@ export default function Ativacao() {
           calcDias(vals[2][1]);
         }
         // Se já válido, libertar
-        if (vals[0][1] && vals[2][1] && new Date(vals[2][1]) > new Date()) {
+        if (id && vals[0][1] && vals[2][1] && new Date(vals[2][1]) > new Date()) {
           // revalidar em silêncio
           try {
             const r = await api.activateDevice(vals[0][1], id);
@@ -63,6 +66,12 @@ export default function Ativacao() {
       const h = Math.floor((ms % 86400000) / 3600000);
       setDiasRestantes(d > 0 ? `${d} dia(s) e ${h}h` : `${h} hora(s)`);
     } catch { setDiasRestantes(null); }
+  }
+
+  async function copiarAndroidId() {
+    if (!androidId) return;
+    try { await Clipboard.setStringAsync(androidId); Alert.alert('Copiado', 'Android ID copiado.'); }
+    catch { Alert.alert('Erro', 'Não foi possível copiar o Android ID.'); }
   }
 
   async function colarToken() {
@@ -210,7 +219,10 @@ export default function Ativacao() {
           </Pressable>
 
           <Text style={s.label}>Android ID deste aparelho</Text>
-          <Text style={s.id} selectable>{androidId || '…'}</Text>
+          <Text style={s.id} selectable>{androidId || 'A obter Android ID…'}</Text>
+          <Pressable style={s.btnGhost} onPress={copiarAndroidId} disabled={!androidId}>
+            <Text style={s.btnGhostT}>📋 COPIAR ANDROID ID</Text>
+          </Pressable>
         </View>
 
         {erro ? (

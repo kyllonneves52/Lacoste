@@ -42,10 +42,6 @@ export default function AppHome() {
       const expoId = String(Application.androidId || '').trim();
       if (expoId) candidates.push(expoId);
     } catch {}
-    try {
-      const stored = String((await AsyncStorage.getItem('device_id')) || '').trim();
-      if (stored) candidates.push(stored);
-    } catch {}
     const id = candidates.find(x => x.length >= 8) || '';
     if (id) {
       try { await AsyncStorage.setItem('device_id', id); } catch {}

@@ -1,0 +1,11 @@
+# Configuração FCM da API
+
+Configure no Vercel as variáveis:
+
+- `FIREBASE_PROJECT_ID`
+- `FIREBASE_CLIENT_EMAIL`
+- `FIREBASE_PRIVATE_KEY`
+
+O código usa `firebase-admin` e envia uma mensagem de dados de alta prioridade para o token FCM salvo em `devices.fcm_token`.
+
+A chave privada é segredo de servidor. Não enviar a chave privada no WhatsApp, não colocar no APK e não publicar no Git.

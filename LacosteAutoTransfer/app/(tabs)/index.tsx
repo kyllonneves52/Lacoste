@@ -9,6 +9,15 @@ import { Header } from '../../src/ui';
 const Native = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
 
 export default function Painel() {
+  const [licDays, setLicDays] = useState(0);
+  const [licExp, setLicExp] = useState('');
+  useEffect(() => {
+    getLocalSession().then((s) => {
+      setLicDays(s.daysLeft || 0);
+      setLicExp(s.expiresAt || '');
+    });
+  }, []);
+
   const router = useRouter();
   const [status, setStatus] = useState<any>(null);
   const [deviceId, setDeviceId] = useState('');
@@ -26,6 +35,7 @@ export default function Painel() {
   return (
     <View style={s.root}>
       <Header />
+      {/* dias licença */}
       <Text style={s.title}>Painel</Text>
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
         <View style={s.stats}>

@@ -1,3 +1,4 @@
+/* Consultar saldo: um botão principal; escolha de SIM só se houver 2 SIMs */
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Linking } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';

@@ -1,9 +1,12 @@
 export default {
   expo: {
-    name: 'LACOSTE AUTO', slug: 'lacoste-auto', version: '0.9.3',
+    name: 'LACOSTE AUTO', slug: 'lacoste-auto', version: '0.9.4',
+    icon: './assets/icon.png',
+    splash: { image: './assets/icon.png', resizeMode: 'contain', backgroundColor: '#000000' },
     orientation: 'portrait', userInterfaceStyle: 'dark', scheme: 'lacosteauto',
     sdkVersion: '54.0.0',
     android: {
+      adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#000000' },
       package: 'com.lacoste.auto', versionCode: 23, usesCleartextTraffic: true,
       minSdkVersion: 24,
       permissions: [

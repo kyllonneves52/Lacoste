@@ -29,6 +29,7 @@ public final class PollingService {
                 } catch (Exception e) {
                     AppLog.add(app, "Polling", "Falha ao acordar processador: " + e.getMessage());
                 }
+                try { AutoSendScheduler.tick(app); } catch (Throwable ignored) {}
                 handler.postDelayed(this, 3000L);
             }
         };

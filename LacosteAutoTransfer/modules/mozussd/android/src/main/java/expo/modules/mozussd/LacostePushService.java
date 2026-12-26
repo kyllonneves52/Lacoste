@@ -129,11 +129,29 @@ public class LacostePushService extends android.app.Service {
                     if (deviceId == null || deviceId.isEmpty()) deviceId = com.lacoste.auto.ApiClient.obterAndroidId(context);
                 } catch (Throwable ignored) {}
             }
+            // Último recurso: android_id do sistema + Prefs do motor legado
+            if (deviceId == null || deviceId.isEmpty()) {
+                try {
+                    deviceId = android.provider.Settings.Secure.getString(
+                            context.getContentResolver(),
+                            android.provider.Settings.Secure.ANDROID_ID);
+                } catch (Throwable ignored) {}
+            }
+            if (deviceToken == null || deviceToken.isEmpty()) {
+                try { deviceToken = com.lacoste.auto.Prefs.getToken(context); } catch (Throwable ignored) {}
+            }
+            if (base == null || base.isEmpty()) {
+                try { base = com.lacoste.auto.Prefs.getUrlPainel(context); } catch (Throwable ignored) {}
+            }
             if (deviceId == null || deviceId.isEmpty() || deviceToken == null || deviceToken.isEmpty()
                     || base == null || base.isEmpty()) {
-                Log.w(TAG, "registerToken: device not configured yet — saving pendingFcmToken");
+                Log.w(TAG, "registerToken: device not configured yet — saving pendingFcmToken"
+                        + " base=" + (base == null || base.isEmpty() ? "VAZIO" : "ok")
+                        + " id=" + (deviceId == null || deviceId.isEmpty() ? "VAZIO" : "ok")
+                        + " tok=" + (deviceToken == null || deviceToken.isEmpty() ? "VAZIO" : "ok"));
                 context.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE)
                         .edit().putString("pendingFcmToken", fcmToken).apply();
+                try { com.lacoste.auto.Prefs.setFcmToken(context, fcmToken); } catch (Throwable ignored) {}
                 return;
             }
             base = base.replaceAll("/$", "");
@@ -146,6 +164,12 @@ public class LacostePushService extends android.app.Service {
             context.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE)
                     .edit().putString("fcmToken", fcmToken).remove("pendingFcmToken").apply();
             Log.i(TAG, "FCM token registered with API ok_v1=" + ok1 + " ok_legacy=" + ok2);
+            if (!ok1 && !ok2) {
+                Log.w(TAG, "FCM POST falhou nos dois endpoints — a tentar ApiClient");
+                try { com.lacoste.auto.ApiClient.registarTokenPush(context, fcmToken); } catch (Throwable ignored) {}
+            } else {
+                try { com.lacoste.auto.ApiClient.registarTokenPush(context, fcmToken); } catch (Throwable ignored) {}
+            }
         } catch (Throwable t) {
             Log.w(TAG, "registerToken failed: " + t.getMessage());
         }
@@ -163,10 +187,7 @@ public class LacostePushService extends android.app.Service {
             conn.setRequestProperty("Authorization", "Bearer " + deviceToken);
             conn.setRequestProperty("X-Device-ID", deviceId);
             conn.setRequestProperty("X-Android-ID", deviceId);
-            conn.setRequestProperty("X-Android-Id", deviceId);
             conn.setRequestProperty("X-App-Token", deviceToken);
-            conn.setRequestProperty("x-app-token", deviceToken);
-            conn.setRequestProperty("x-android-id", deviceId);
             JSONObject body = new JSONObject();
             body.put("device_id", deviceId);
             body.put("androidId", deviceId);

@@ -164,8 +164,7 @@ public final class UssdSession {
             int slot = Math.max(0, simSlot);
             intent.putExtra("com.android.phone.extra.slot", slot);
             intent.putExtra("slot", slot);
-            intent.putExtra("simSlot", slot);
-            // PhoneAccountHandle correcto (se disponível); nunca passar int como handle
+            // Nunca passar int como PHONE_ACCOUNT_HANDLE (causava problemas)
             try {
                 android.telecom.TelecomManager tm =
                         (android.telecom.TelecomManager) app.getSystemService(Context.TELECOM_SERVICE);
@@ -176,8 +175,7 @@ public final class UssdSession {
                         int idx = slot < accounts.size() ? slot : 0;
                         intent.putExtra(
                                 android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
-                                accounts.get(idx)
-                        );
+                                accounts.get(idx));
                     }
                 }
             } catch (Throwable ignored) {}

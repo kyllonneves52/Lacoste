@@ -368,6 +368,11 @@ public class UssdTransferManager {
             final int tentativa
     ) {
 
+        if (tentativa > MAX_TENTATIVAS_ULTIMA) {
+            AppLog.add(ctx, TAG, "tentarComSimUltima: limite de 3 tentativas atingido.");
+            return;
+        }
+
         if (!simEhVodacom(ctx, sim)) {
 
             TtsHelper.falar(
@@ -2354,7 +2359,7 @@ public class UssdTransferManager {
             return "Licenca expirada ou inexistente. Transferencia USSD bloqueada.";
         }
 
-        // CALL_PHONE é obrigatório para ACTION_CALL
+        // CALL_PHONE obrigatorio
         if (android.os.Build.VERSION.SDK_INT >= 23) {
             if (ctx.checkSelfPermission(android.Manifest.permission.CALL_PHONE)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -2366,18 +2371,15 @@ public class UssdTransferManager {
         intent.setData(Uri.parse("tel:" + Uri.encode(codigo)));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
-        // Extras genéricos de slot (vários fabricantes)
+        // Extras de slot (fabricantes) — nao altera tempos/velocidade
         int slotIndex = Math.max(0, sim - 1);
         intent.putExtra("com.android.phone.extra.slot", slotIndex);
         intent.putExtra("slot", slotIndex);
         intent.putExtra("simSlot", slotIndex);
-        intent.putExtra("SubscriptionId", slotIndex);
-        intent.putExtra("subId", slotIndex);
 
-        // Tenta PhoneAccountHandle (dual-SIM correto). Em Android 13+
-        // getCallCapablePhoneAccounts() pode exigir READ_PHONE_NUMBERS —
-        // se falhar, NÃO abortamos: caímos no discar simples.
-        boolean accountSet = false;
+        // Dual-SIM via PhoneAccountHandle. Se Android bloquear
+        // getCallCapablePhoneAccounts (READ_PHONE_NUMBERS), continua
+        // com discagem simples — NAO reporta falha so por isso.
         try {
             TelecomManager tm =
                     (TelecomManager) ctx.getSystemService(Context.TELECOM_SERVICE);
@@ -2386,8 +2388,8 @@ public class UssdTransferManager {
                 try {
                     todas = tm.getCallCapablePhoneAccounts();
                 } catch (SecurityException se) {
-                    Log.w(TAG, "getCallCapablePhoneAccounts bloqueado (" +
-                            se.getMessage() + ") — a usar discagem sem PhoneAccountHandle");
+                    Log.w(TAG, "getCallCapablePhoneAccounts: " + se.getMessage()
+                            + " — fallback sem PhoneAccountHandle");
                     todas = null;
                 }
                 if (todas == null) todas = new ArrayList<>();
@@ -2400,9 +2402,7 @@ public class UssdTransferManager {
                                 PhoneAccount.CAPABILITY_CALL_PROVIDER)) {
                             simsDisponiveis.add(handle);
                         }
-                    } catch (SecurityException ignored) {
-                        // conta individual inacessível — ignora
-                    }
+                    } catch (SecurityException ignored) {}
                 }
 
                 if (!simsDisponiveis.isEmpty()) {
@@ -2415,7 +2415,6 @@ public class UssdTransferManager {
                             TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
                             escolhido
                     );
-                    accountSet = true;
                 }
             }
         } catch (Throwable t) {
@@ -2424,23 +2423,10 @@ public class UssdTransferManager {
 
         try {
             ctx.startActivity(intent);
-            AppLog.add(ctx, TAG, "USSD discado " + codigo + " SIM " + sim +
-                    (accountSet ? " (PhoneAccount)" : " (fallback simples)"));
             return null;
         } catch (SecurityException e) {
             Log.e(TAG, "SecurityException ao discar: " + e.getMessage(), e);
-            // Última tentativa: ACTION_DIAL (abre discador; acessibilidade pode continuar)
-            try {
-                Intent dial = new Intent(Intent.ACTION_CALL);
-                dial.setData(Uri.parse("tel:" + Uri.encode(codigo)));
-                dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(dial);
-                AppLog.add(ctx, TAG, "USSD discado via retry simples " + codigo);
-                return null;
-            } catch (Throwable t2) {
-                return "SecurityException ao discar (CALL_PHONE / READ_PHONE_NUMBERS): "
-                        + e.getMessage();
-            }
+            return "SecurityException ao discar: " + e.getMessage();
         } catch (Exception e) {
             Log.e(TAG, "Erro ao discar: " + e.getMessage(), e);
             return e.getClass().getSimpleName() + ": " + e.getMessage();

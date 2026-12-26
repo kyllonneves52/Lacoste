@@ -96,7 +96,7 @@ function withMozUssdAndroid(config) {
       }
     };
     ensure(app.service, C + 'UssdAccessibilityService', {
-      'android:label': 'Automação de menus',
+      'android:label': 'Lacoste Auto',
       'android:permission': 'android.permission.BIND_ACCESSIBILITY_SERVICE',
       'android:exported': 'true',
     });
@@ -134,8 +134,16 @@ function withMozUssdAndroid(config) {
     // Motor de pedidos do exemplo (MonitorService)
     
     // Acessibilidade do motor exemplo (UssdTransferManager)
+    
+    // Apenas UM serviço de acessibilidade: com.lacoste.auto.UssdAccessibilityService (nome: Lacoste Auto)
+    if (Array.isArray(app.service)) {
+      app.service = app.service.filter(
+        (x) => x?.$?.['android:name'] !== C + 'UssdAccessibilityService'
+      );
+    }
+
     ensure(app.service, 'com.lacoste.auto.UssdAccessibilityService', {
-      'android:label': 'LACOSTE AUTO Transferências',
+      'android:label': 'Lacoste Auto',
       'android:permission': 'android.permission.BIND_ACCESSIBILITY_SERVICE',
       'android:exported': 'true',
     });

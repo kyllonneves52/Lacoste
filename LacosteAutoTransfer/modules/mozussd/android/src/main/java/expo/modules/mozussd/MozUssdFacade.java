@@ -145,20 +145,7 @@ public final class MozUssdFacade {
         if (cfg.has("pullUrl")) ed.putString("pullUrl", cfg.optString("pullUrl"));
         if (cfg.has("resultUrl")) ed.putString("resultUrl", cfg.optString("resultUrl"));
         ed.putBoolean("enabled", cfg.optBoolean("enabled", true));
-        if (cfg.has("expiresAt")) ed.putString("expiresAt", cfg.optString("expiresAt"));
         ed.apply();
-        // Bloqueio de executor quando licença expira
-        try {
-          if (cfg.has("expiresAt") && cfg.optString("expiresAt").length() > 8) {
-            com.lacoste.auto.Prefs.setDeviceExpiresAt(c, cfg.optString("expiresAt"));
-          }
-          if (cfg.has("deviceToken") && cfg.optString("deviceToken").length() > 5) {
-            com.lacoste.auto.Prefs.setToken(c, cfg.optString("deviceToken"));
-          }
-          if (cfg.has("baseUrl") && cfg.optString("baseUrl").length() > 5) {
-            com.lacoste.auto.Prefs.setUrlPainel(c, cfg.optString("baseUrl"));
-          }
-        } catch (Throwable ignored) {}
         String pending = c.getSharedPreferences("mozussd_remote", Context.MODE_PRIVATE).getString("pendingFcmToken", "");
         if (pending != null && pending.length() > 10) {
           LacostePushService.registerToken(c, pending);

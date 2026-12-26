@@ -1,6 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
+  <string name="ussd_accessibility_description">Lacoste Auto — reconhece e interage com menus USSD durante operações iniciadas pelo utilizador.</string>
   <string name="app_name">Lacoste Auto</string>
-  <string name="ussd_accessibility_description">Lacoste Auto — automatiza menus USSD para transferências iniciadas pelo utilizador.</string>
-  <string name="ussd_accessibility_label">Lacoste Auto</string>
 </resources>

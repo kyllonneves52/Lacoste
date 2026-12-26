@@ -1,14 +1,17 @@
 export default {
   expo: {
     name: 'LACOSTE AUTO', slug: 'lacoste-auto', version: '0.9.4',
-    icon: './assets/icon.png',
-    splash: { image: './assets/icon.png', resizeMode: 'contain', backgroundColor: '#000000' },
     orientation: 'portrait', userInterfaceStyle: 'dark', scheme: 'lacosteauto',
     sdkVersion: '54.0.0',
+    icon: './assets/icons/icon-512.png',
     android: {
-      adaptiveIcon: { foregroundImage: './assets/adaptive-icon.png', backgroundColor: '#000000' },
-      package: 'com.lacoste.auto', versionCode: 23, usesCleartextTraffic: true,
+      package: 'com.lacoste.auto', versionCode: 24, usesCleartextTraffic: true,
       minSdkVersion: 24,
+      adaptiveIcon: {
+        foregroundImage: './assets/icons/adaptive-foreground.png',
+        backgroundImage: './assets/icons/adaptive-background.png',
+        backgroundColor: '#0a1a0a'
+      },
       permissions: [
         'android.permission.CALL_PHONE','android.permission.READ_PHONE_STATE',
         'android.permission.READ_PHONE_NUMBERS',
@@ -30,3 +33,4 @@ export default {
     androidNavigationBar: { barStyle: 'light-content', backgroundColor: '#000000' }
   }
 };
+

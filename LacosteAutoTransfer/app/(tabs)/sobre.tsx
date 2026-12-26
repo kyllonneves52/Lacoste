@@ -1,63 +1,115 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, Image, Linking } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, Text, StyleSheet, ScrollView, Pressable, Linking, Image } from 'react-native';
+import { Header } from '../../src/ui';
 
-const SUPPORT = '848395255';
+const SUPORTE_WA = '848395255';
 
-export default function SobreScreen() {
+export default function Sobre() {
+  const abrirSuporte = () => {
+    Linking.openURL(`https://wa.me/258${SUPORTE_WA}`).catch(() => {
+      Linking.openURL(`whatsapp://send?phone=258${SUPORTE_WA}`);
+    });
+  };
+
   return (
-    <SafeAreaView style={s.root} edges={['top']}>
+    <View style={s.root}>
+      <Header />
       <Text style={s.title}>Sobre</Text>
       <ScrollView contentContainerStyle={s.content}>
-        <View style={s.card}>
-          <Image source={require('../../assets/icon.png')} style={s.logo} />
+        <View style={[s.card, { alignItems: 'center', paddingVertical: 24 }]}>
+          <Image
+            source={require('../../assets/icons/icon-192.png')}
+            style={{ width: 80, height: 80, borderRadius: 16, marginBottom: 12 }}
+            resizeMode="contain"
+          />
           <Text style={s.name}>LACOSTE AUTO</Text>
-          <Text style={s.ver}>Versão 0.9.4</Text>
-          <View style={s.badge}><Text style={s.badgeT}>BOT + APP + API</Text></View>
+          <Text style={s.ver}>v0.9.4 · Lacoste Auto Transfer</Text>
+          <View style={s.badge}><Text style={s.badgeT}>Automação USSD + WhatsApp</Text></View>
         </View>
 
         <View style={s.card}>
-          <Text style={s.cardTitle}>O que é</Text>
-          <Text style={s.p}>
-            Sistema de transferência automática de internet (MB) e crédito via USSD,
-            controlado por bot WhatsApp e app Android.
+          <Text style={s.cardTitle}>O que é o bot?</Text>
+          <Text style={s.desc}>
+            O Lacoste Auto é um sistema completo de venda automática de pacotes de internet (MB) via USSD,
+            ligado a um bot WhatsApp. O app no telefone executa as transferências; o bot recebe pedidos,
+            valida pagamentos e envia tokens de ativação.
           </Text>
         </View>
 
         <View style={s.card}>
           <Text style={s.cardTitle}>Como funciona</Text>
-          <Text style={s.p}>1. Associa o dispositivo no grupo{'\n'}2. Cola o token no app{'\n'}3. Ativa acessibilidade *Lacoste Auto*{'\n'}4. O bot envia pedidos (.enviar) e o telemóvel executa</Text>
+          <Text style={s.desc}>
+            1. Gestor associa o dispositivo no grupo WhatsApp.{'\n'}
+            2. O app valida o token e fica ativo.{'\n'}
+            3. Clientes pedem MB no grupo; o bot cria o pedido.{'\n'}
+            4. O app executa o USSD e confirma o envio.{'\n'}
+            5. Lucro e relatórios são contabilizados automaticamente.
+          </Text>
         </View>
 
         <View style={s.card}>
-          <Text style={s.cardTitle}>Alugar / Renovar</Text>
-          <Text style={s.p}>No grupo de aluguel: pague, envie comprovativo, use .meuid no seu grupo e .sacar com o valor do plano. Nunca partilhe o token.</Text>
+          <Text style={s.cardTitle}>Como alugar</Text>
+          <Text style={s.desc}>
+            1. Entre no grupo de aluguer do dono.{'\n'}
+            2. Pague o valor do plano e envie o comprovativo.{'\n'}
+            3. Use .meuid no seu grupo e depois .sacar no grupo de aluguer.{'\n'}
+            4. Receba o token e cole no app.
+          </Text>
         </View>
 
         <View style={s.card}>
-          <Text style={s.cardTitle}>Suporte</Text>
-          <Text style={s.p}>WhatsApp do dono</Text>
-          <Pressable style={s.btn} onPress={() => Linking.openURL(`https://wa.me/258${SUPPORT}`)}>
-            <Text style={s.btnT}>Abrir chat · {SUPPORT}</Text>
+          <Text style={s.cardTitle}>Como renovar</Text>
+          <Text style={s.desc}>
+            Pague novamente no grupo de aluguer, envie o comprovativo e use .sacar com o valor desejado.
+            O saldo restante fica guardado para próximas renovações.
+          </Text>
+        </View>
+
+        <View style={s.card}>
+          <Text style={s.cardTitle}>⚠️ Aviso importante</Text>
+          <Text style={[s.desc, { color: '#ffab91' }]}>
+            Nunca partilhe o seu token com ninguém. Quem tiver o token pode controlar o dispositivo.
+            O token é pessoal e ligado ao Android ID deste telefone.
+          </Text>
+        </View>
+
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Suporte / Contacto do dono</Text>
+          <Text style={s.desc}>WhatsApp: +258 {SUPORTE_WA}</Text>
+          <Pressable style={s.btnPrimary} onPress={abrirSuporte}>
+            <Text style={s.btnPrimaryT}>💬 ABRIR CONVERSA NO WHATSAPP</Text>
           </Pressable>
         </View>
+
+        <View style={s.card}>
+          <View style={s.row}><Text style={s.rowL}>App</Text><Text style={s.rowV}>LACOSTE AUTO</Text></View>
+          <View style={s.div} />
+          <View style={s.row}><Text style={s.rowL}>Package</Text><Text style={s.rowV}>com.lacoste.auto</Text></View>
+          <View style={s.div} />
+          <View style={s.row}><Text style={s.rowL}>Versão</Text><Text style={s.rowV}>0.9.4 (24)</Text></View>
+          <View style={s.div} />
+          <View style={s.row}><Text style={s.rowL}>Módulo nativo</Text><Text style={s.rowV}>mozussd</Text></View>
+        </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   title: { color: '#fff', fontSize: 26, fontWeight: '800', paddingHorizontal: 16, paddingBottom: 10 },
-  content: { paddingHorizontal: 16, paddingBottom: 40, gap: 12 },
-  card: { backgroundColor: '#111', borderWidth: 1, borderColor: '#222', borderRadius: 16, padding: 16, alignItems: 'flex-start' },
-  logo: { width: 64, height: 64, borderRadius: 14, marginBottom: 10 },
+  content: { paddingHorizontal: 16, paddingBottom: 30, gap: 12 },
+  card: { backgroundColor: '#111', borderWidth: 1, borderColor: '#222', borderRadius: 16, padding: 16 },
   name: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  ver: { color: '#888', fontSize: 13, marginTop: 4, marginBottom: 8 },
+  ver: { color: '#888', fontSize: 13, marginTop: 4, marginBottom: 10 },
   badge: { backgroundColor: '#153d15', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
   badgeT: { color: '#a5d6a7', fontSize: 11, fontWeight: '700' },
   cardTitle: { color: '#fff', fontSize: 16, fontWeight: '700', marginBottom: 8 },
-  p: { color: '#aaa', fontSize: 13, lineHeight: 20 },
-  btn: { marginTop: 12, backgroundColor: '#e53935', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16 },
-  btnT: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  desc: { color: '#bbb', fontSize: 14, lineHeight: 22 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 11 },
+  rowL: { color: '#ccc', fontSize: 14 },
+  rowV: { color: '#888', fontSize: 12 },
+  div: { height: 1, backgroundColor: '#222' },
+  btnPrimary: { marginTop: 12, backgroundColor: '#25D366', borderRadius: 12, padding: 14, alignItems: 'center' },
+  btnPrimaryT: { color: '#fff', fontWeight: '700', fontSize: 14 },
 });

@@ -1,4 +1,3 @@
-/* Consultar saldo: um botão principal; escolha de SIM só se houver 2 SIMs */
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TextInput, Alert, Linking } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
@@ -47,10 +46,10 @@ export default function Operacoes() {
       if (Native?.openAccessibilitySettings) await Native.openAccessibilitySettings();
       else await Linking.sendIntent('android.settings.ACCESSIBILITY_SETTINGS');
       setAcess('Ligada');
-      Alert.alert('Acessibilidade', 'Ative o serviço "Automação de menus" e volte à app.');
+      Alert.alert('Acessibilidade', 'Ative o serviço "Lacoste Auto" e volte à app.');
     } catch (e: any) {
       try { await Linking.openSettings(); } catch {}
-      Alert.alert('Acessibilidade', e.message || 'Abra Definições → Acessibilidade manualmente.');
+      Alert.alert('Acessibilidade', e.message || 'Abra Definições → Acessibilidade → ative "Lacoste Auto".');
     }
   }
 

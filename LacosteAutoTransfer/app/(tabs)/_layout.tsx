@@ -1,15 +1,14 @@
-import { Tabs, router } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { Text, View, StyleSheet } from 'react-native';
-import { useEffect } from 'react';
-import { getLocalSession } from '../../src/session';
 
 function TabIcon({ label, focused }: { label: string; focused: boolean }) {
   const icons: Record<string, string> = {
-    Início: '▦',
-    Transferências: '⇄',
-    Pedidos: '📋',
+    Painel: '▦',
+    Operações: '⇄',
     Config: '⚙',
+    Preços: '🏷',
     Sobre: 'ⓘ',
+    Logs: '≋',
   };
   return (
     <View style={s.iconWrap}>
@@ -20,13 +19,6 @@ function TabIcon({ label, focused }: { label: string; focused: boolean }) {
 }
 
 export default function TabsLayout() {
-  useEffect(() => {
-    (async () => {
-      const s = await getLocalSession();
-      if (!s.activated || s.daysLeft <= 0) router.replace('/activate');
-    })();
-  }, []);
-
   return (
     <Tabs
       screenOptions={{
@@ -37,12 +29,12 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: '#666',
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: ({ focused }) => <TabIcon label="Início" focused={focused} /> }} />
-      <Tabs.Screen name="operacoes" options={{ title: 'Transferências', tabBarIcon: ({ focused }) => <TabIcon label="Transferências" focused={focused} /> }} />
-      <Tabs.Screen name="precos" options={{ title: 'Pedidos', tabBarIcon: ({ focused }) => <TabIcon label="Pedidos" focused={focused} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Painel', tabBarIcon: ({ focused }) => <TabIcon label="Painel" focused={focused} /> }} />
+      <Tabs.Screen name="operacoes" options={{ title: 'Operações', tabBarIcon: ({ focused }) => <TabIcon label="Operações" focused={focused} /> }} />
       <Tabs.Screen name="config" options={{ title: 'Config', tabBarIcon: ({ focused }) => <TabIcon label="Config" focused={focused} /> }} />
+      <Tabs.Screen name="precos" options={{ title: 'Preços', tabBarIcon: ({ focused }) => <TabIcon label="Preços" focused={focused} /> }} />
       <Tabs.Screen name="sobre" options={{ title: 'Sobre', tabBarIcon: ({ focused }) => <TabIcon label="Sobre" focused={focused} /> }} />
-      <Tabs.Screen name="logs" options={{ href: null }} />
+      <Tabs.Screen name="logs" options={{ title: 'Logs', tabBarIcon: ({ focused }) => <TabIcon label="Logs" focused={focused} /> }} />
     </Tabs>
   );
 }
@@ -56,8 +48,8 @@ const s = StyleSheet.create({
     paddingBottom: 8,
     paddingTop: 6,
   },
-  iconWrap: { alignItems: 'center', justifyContent: 'center', minWidth: 60 },
+  iconWrap: { alignItems: 'center', justifyContent: 'center', minWidth: 64 },
   icon: { fontSize: 18, color: '#666', marginBottom: 2 },
-  label: { fontSize: 9, color: '#666' },
+  label: { fontSize: 10, color: '#666' },
   active: { color: '#e53935' },
 });

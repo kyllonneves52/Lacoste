@@ -395,9 +395,9 @@ export default function AppHome() {
     try {
       const id = await resolveAndroidId();
       if (!id || id.length < 8) return;
-      const safe = id.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const safe = JSON.stringify(id);
       const js = `(function(){
-        var v='${safe}';
+        var v=${safe};
         window.__androidIdCache=v;
         ['lockAndroidId','dashboardAndroidId','pairAndroidId'].forEach(function(k){
           var el=document.getElementById(k); if(el) el.textContent=v;
@@ -408,6 +408,95 @@ export default function AppHome() {
     } catch {}
   }, []);
 
+  // Liga BOTÕES do bloqueio no DOM (não depende só de onclick= do HTML)
+  const bindLockButtons = useCallback(() => {
+    const js = `
+(function(){
+  function msg(t, ok){
+    var err=document.getElementById('lockErr');
+    if(!err) return;
+    err.style.color = ok ? '#81c784' : '#ef4444';
+    err.textContent = t || '';
+  }
+  function callNative(method, args){
+    return new Promise(function(resolve, reject){
+      if(!window.__lacostePending) window.__lacostePending={};
+      if(!window.__lacosteSeq) window.__lacosteSeq=0;
+      if(typeof window.__nativeResponse!=='function'){
+        window.__nativeResponse=function(rid,ok,value){
+          var p=window.__lacostePending[rid];
+          if(!p) return;
+          delete window.__lacostePending[rid];
+          try{ clearTimeout(p.timer); }catch(e){}
+          if(ok) p.resolve(value); else p.reject(new Error((value&&value.message)||'Erro'));
+        };
+      }
+      if(!(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage)){
+        reject(new Error('Bridge indisponível')); return;
+      }
+      var id='b'+(++window.__lacosteSeq);
+      var timer=setTimeout(function(){
+        if(window.__lacostePending[id]){ delete window.__lacostePending[id]; reject(new Error('Sem resposta (15s)')); }
+      },15000);
+      window.__lacostePending[id]={resolve:resolve,reject:reject,timer:timer};
+      window.ReactNativeWebView.postMessage(JSON.stringify({id:id,method:method,args:args||[]}));
+    });
+  }
+
+  var btn=document.getElementById('btnActivateLock');
+  if(btn && !btn.__lacosteBound){
+    btn.__lacosteBound=true;
+    btn.addEventListener('click', function(ev){
+      try{ ev.preventDefault(); }catch(e){}
+      var token=String((document.getElementById('lockToken')||{}).value||'').trim();
+      var group=String((document.getElementById('lockGroupId')||{}).value||'').trim();
+      if(!token || token.length<8){ msg('Cola o token do .sacar (mín. 8 caracteres).', false); return; }
+      btn.disabled=true; btn.textContent='A VALIDAR…';
+      msg('A validar token na API…', true);
+      callNative('activateDevice', [token, group]).then(function(r){
+        btn.disabled=false; btn.textContent='SALVAR E CONECTAR';
+        if(r && r.ok===false){ msg((r.message||r.error||'Ativação recusada'), false); return; }
+        try{ localStorage.setItem('lacoste_session','1'); }catch(e){}
+        msg('Ativado com sucesso.', true);
+        try{ if(typeof go==='function') go('painel'); }catch(e){}
+      }).catch(function(e){
+        btn.disabled=false; btn.textContent='SALVAR E CONECTAR';
+        msg((e&&e.message)||String(e), false);
+      });
+    }, true);
+  }
+
+  // Botão COPIAR ANDROID ID (primeiro .btn full dentro do lock)
+  var copyBtn=document.querySelector('#s-lock button.btn.full');
+  if(copyBtn && copyBtn.id!=='btnActivateLock' && !copyBtn.__lacosteBound){
+    copyBtn.__lacosteBound=true;
+    copyBtn.addEventListener('click', function(ev){
+      try{ ev.preventDefault(); }catch(e){}
+      var id=String(window.__androidIdCache||(document.getElementById('lockAndroidId')||{}).textContent||'').trim();
+      if(!id || id.length<8 || /carregar/i.test(id)){
+        msg('Android ID ainda a carregar…', false);
+        callNative('getAndroidId', []).then(function(v){
+          id=String(v||'').trim();
+          if(id.length>=8){
+            window.__androidIdCache=id;
+            var el=document.getElementById('lockAndroidId'); if(el) el.textContent=id;
+            return callNative('copyText', [id]);
+          }
+          throw new Error('Android ID indisponível');
+        }).then(function(){ msg('Android ID copiado.', true); })
+          .catch(function(e){ msg((e&&e.message)||'Falha ao copiar', false); });
+        return;
+      }
+      callNative('copyText', [id]).then(function(){
+        msg('Android ID copiado.', true);
+      }).catch(function(e){ msg((e&&e.message)||'Falha ao copiar', false); });
+    }, true);
+  }
+  true;
+})();`;
+    web.current?.injectJavaScript(js);
+  }, []);
+
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <WebView
@@ -416,11 +505,15 @@ export default function AppHome() {
         source={{ html: INDEX_HTML }}
         onMessage={onMessage}
         onLoadEnd={() => {
-          // 8 tentativas de inject do Android ID (mesma lógica que funcionou)
           pushAndroidIdToWeb();
+          bindLockButtons();
           for (let i = 1; i < 8; i++) {
             setTimeout(pushAndroidIdToWeb, 400 + (i - 1) * 150);
           }
+          // Re-liga botões após o DOM estabilizar
+          setTimeout(bindLockButtons, 300);
+          setTimeout(bindLockButtons, 800);
+          setTimeout(bindLockButtons, 1500);
         }}
         injectedJavaScriptBeforeContentLoaded={injected}
         injectedJavaScript={injected}
@@ -430,6 +523,7 @@ export default function AppHome() {
         mixedContentMode="always"
         style={{ flex: 1, backgroundColor: '#000' }}
         setSupportMultipleWindows={false}
+        androidLayerType="hardware"
       />
     </View>
   );

@@ -31,7 +31,7 @@ h1{font-size:26px;font-weight:800;margin-bottom:8px}
 label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 5px}
 .input{width:100%;background:#0d0d0d;border:1px solid #2a2a2a;border-radius:10px;padding:12px;color:#fff;font-size:14px;margin-bottom:4px}
 .row{display:flex;gap:8px;margin-bottom:8px}
-.btn{flex:1;background:#1f1f1f;border:1px solid #333;border-radius:12px;padding:13px;text-align:center;font-weight:700;font-size:13px;color:#fff;cursor:pointer}
+.btn,.btn *{touch-action:manipulation;-webkit-user-select:none;user-select:none}.btn{flex:1;background:#1f1f1f;border:1px solid #333;border-radius:12px;padding:13px;text-align:center;font-weight:700;font-size:13px;color:#fff;cursor:pointer}
 .btn.red{border-color:var(--red);background:var(--redbg)}
 .btn.full{width:100%;flex:none}
 .btn:active{opacity:.85}
@@ -1006,6 +1006,25 @@ async function ativarLicencaReal(){
     if(st&&st.active){ go('painel'); return; }
   }catch(e){}
 })();
+
+
+function bindLockUi(){
+  var btn=document.getElementById('btnActivateLock');
+  if(btn && !btn.__htmlBound){
+    btn.__htmlBound=true;
+    btn.onclick=function(ev){ try{ev.preventDefault();}catch(e){} ativarLicencaReal(); };
+  }
+  var copyBtn=document.querySelector('#s-lock button.btn.full');
+  if(copyBtn && copyBtn.id!=='btnActivateLock' && !copyBtn.__htmlBound){
+    copyBtn.__htmlBound=true;
+    copyBtn.onclick=function(ev){ try{ev.preventDefault();}catch(e){} copiarAndroidIdLicenca(); };
+  }
+}
+window.addEventListener('load', bindLockUi);
+document.addEventListener('DOMContentLoaded', bindLockUi);
+setTimeout(bindLockUi, 100);
+setTimeout(bindLockUi, 500);
+setTimeout(bindLockUi, 1200);
 
 </script>
 

@@ -532,9 +532,9 @@ public final class MozUssdFacade {
   public static Map<String, Object> sendManualTransfer(Context c, int mb, String number, int sim) {
     ensureDailyCounters(c);
     if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
-    String n = number == null ? "" : number.replaceAll("\D", "");
+    String n = number == null ? "" : number.replaceAll("\\D", "");
     if (n.isEmpty()) n = appPrefs(c).getString("fixed_sim" + sim, "");
-    if (!n.matches("^(84|85)\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
+    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
     if (mb < 100 || mb > 10240) throw new IllegalArgumentException("Quantidade deve estar entre 100 e 10240 MB.");
     if (appPrefs(c).getInt("used_sim" + sim, 0) >= 10) throw new IllegalStateException("Limite diário de 10 transferências atingido no SIM " + sim + ".");
     try { com.lacoste.auto.Prefs.setSimAtivo(c, sim); } catch (Throwable ignored) {}
@@ -580,8 +580,8 @@ public final class MozUssdFacade {
   /** UNIÃO: crédito via UssdTransferManager.transferirCredito. */
   public static Map<String, Object> sendCreditTransfer(Context c, String valueMt, String number, int sim) {
     if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
-    String n = number == null ? "" : number.replaceAll("\D", "");
-    if (!n.matches("^(84|85)\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
+    String n = number == null ? "" : number.replaceAll("\\D", "");
+    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
     String value = valueMt == null ? "" : valueMt.trim().replace(',', '.');
     double amount;
     try { amount = Double.parseDouble(value); } catch (Exception e) { throw new IllegalArgumentException("Valor de crédito inválido."); }
@@ -645,11 +645,11 @@ public final class MozUssdFacade {
     if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
     int reps = Math.max(1, Math.min(20, repetitions));
     int mb;
-    try { mb = Integer.parseInt(String.valueOf(targetValue).replaceAll("\D", "")); }
+    try { mb = Integer.parseInt(String.valueOf(targetValue).replaceAll("\\D", "")); }
     catch (Exception e) { throw new IllegalArgumentException("Valor MB de stock inválido."); }
     if (mb < 100) throw new IllegalArgumentException("Stock: mínimo 100 MB por envio.");
     String n = appPrefs(c).getString("fixed_sim" + sim, "");
-    if (!n.matches("^(84|85)\d{7}$")) throw new IllegalArgumentException("Define o número fixo do SIM " + sim + " antes do stock.");
+    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Define o número fixo do SIM " + sim + " antes do stock.");
     Map<String, Object> out = new HashMap<>();
     out.put("engine", "UssdTransferManager");
     out.put("repetitions", reps);

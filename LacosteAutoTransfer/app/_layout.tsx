@@ -1,46 +1,75 @@
-import { useEffect, useState } from 'react';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Stack, useRouter, useSegments, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireNativeModule } from 'expo-modules-core';
 
 const Native = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
 
 /**
- * Layout oficial: WebView (index) com HTML completo (inclui bloqueio).
- * A sessão é validada no bridge activateDevice / getSessionStatus.
- * Se expirar, limpa sessão; o HTML volta ao lock.
+ * Interface oficial: React Native nativo (SEM WebView como ecrã principal).
+ * Gate: sessão válida → (tabs); senão → ativacao.
  */
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
+  const [active, setActive] = useState(false);
   const router = useRouter();
   const segments = useSegments();
+  const pathname = usePathname();
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const exp = await AsyncStorage.getItem('license_expires_at');
-        if (exp && new Date(exp) <= new Date()) {
-          await AsyncStorage.setItem('session_active', '0');
-          try { if (Native?.stopBackgroundMonitor) await Native.stopBackgroundMonitor(); } catch {}
-        }
-      } catch {}
-      setReady(true);
-    })();
+  const refreshSession = useCallback(async () => {
+    try {
+      const [sess, token, exp] = await AsyncStorage.multiGet([
+        'session_active',
+        'device_token',
+        'license_expires_at',
+      ]);
+      const tok = (token[1] || '').trim();
+      const expOk = !exp[1] || new Date(exp[1]) > new Date();
+      const ok = sess[1] === '1' && tok.length >= 8 && expOk;
+      if (exp[1] && !expOk) {
+        await AsyncStorage.setItem('session_active', '0');
+        try { if (Native?.stopBackgroundMonitor) await Native.stopBackgroundMonitor(); } catch {}
+      }
+      setActive(ok);
+      return ok;
+    } catch {
+      setActive(false);
+      return false;
+    }
   }, []);
 
   useEffect(() => {
+    (async () => {
+      await refreshSession();
+      setReady(true);
+    })();
+  }, [refreshSession]);
+
+  // Revalida quando volta ao app ou muda de rota (ex.: depois de ativar)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') refreshSession();
+    });
+    return () => sub.remove();
+  }, [refreshSession]);
+
+  useEffect(() => {
     if (!ready) return;
-    // Evita ficar preso em rotas antigas (tabs/ativacao) — interface oficial é index WebView
-    const first = segments[0];
-    if (first && first !== 'index' && first !== undefined) {
-      // permite deep links só se necessário; default index
-      if (['(tabs)', 'ativacao', 'automation', 'balance', 'orders', 'settings'].includes(String(first))) {
-        router.replace('/');
+    // Sempre relê storage antes de redirecionar (ativação acabou de gravar)
+    (async () => {
+      const ok = await refreshSession();
+      const first = String(segments[0] || '');
+      if (!ok) {
+        if (first !== 'ativacao') router.replace('/ativacao');
+      } else {
+        if (first === 'ativacao' || first === '' || first === 'index') {
+          router.replace('/(tabs)');
+        }
       }
-    }
-  }, [ready, segments]);
+    })();
+  }, [ready, segments, pathname, refreshSession, router]);
 
   if (!ready) {
     return (

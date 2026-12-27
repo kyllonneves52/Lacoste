@@ -95,18 +95,8 @@ function withMozUssdAndroid(config) {
         list.push({ $: { 'android:name': name, ...attrs } });
       }
     };
-    ensure(app.service, C + 'UssdAccessibilityService', {
-      'android:label': 'Lacoste Auto',
-      'android:permission': 'android.permission.BIND_ACCESSIBILITY_SERVICE',
-      'android:exported': 'true',
-    });
-    const ussd = app.service.find((x) => x.$?.['android:name'] === C + 'UssdAccessibilityService');
-    ussd['intent-filter'] = ussd['intent-filter'] || [
-      { action: [{ $: { 'android:name': 'android.accessibilityservice.AccessibilityService' } }] },
-    ];
-    ussd['meta-data'] = ussd['meta-data'] || [
-      { $: { 'android:name': 'android.accessibilityservice', 'android:resource': '@xml/ussd_accessibility_service' } },
-    ];
+    // UNIÃO: NÃO registar expo.modules.mozussd.UssdAccessibilityService
+    // Acessibilidade única: com.lacoste.auto.UssdAccessibilityService (abaixo)
     ensure(app.activity, C + 'UssdTestActivity', {
       'android:exported': 'false',
       'android:screenOrientation': 'portrait',
@@ -170,6 +160,17 @@ function withMozUssdAndroid(config) {
         (x) => x?.$?.['android:name'] !== 'com.lacoste.auto.FirebasePushService'
       );
     }
+
+    // UNIÃO: apenas 1 serviço de acessibilidade — com.lacoste.auto.UssdAccessibilityService
+    if (Array.isArray(app.service)) {
+      app.service = app.service.filter((x) => {
+        const n = x?.$?.['android:name'] || '';
+        // remove expo.modules.mozussd.UssdAccessibilityService
+        if (n === C + 'UssdAccessibilityService' || n.endsWith('.mozussd.UssdAccessibilityService')) return false;
+        return true;
+      });
+    }
+
 
     const push = app.service.find((x) => x.$?.['android:name'] === C + 'VendaPushService');
     push['intent-filter'] = push['intent-filter'] || [

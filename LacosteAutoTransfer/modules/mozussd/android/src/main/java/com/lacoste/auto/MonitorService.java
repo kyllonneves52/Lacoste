@@ -185,15 +185,65 @@ public class MonitorService extends Service {
         return true;
     }
 
+    
+    /** Auto-envio 20/3 min antes da hora configurada (expiration-config). */
+    private void verificarAutoEnvio(final Context ctx) {
+        try {
+            String hour = Prefs.getAutoEnvioHora(ctx); // HH:MM or null
+            String dest = Prefs.getAutoEnvioDestino(ctx);
+            boolean on = Prefs.isAutoEnvioAtivo(ctx);
+            if (!on || hour == null || hour.isEmpty() || dest == null || dest.isEmpty()) return;
+            java.util.Calendar now = java.util.Calendar.getInstance();
+            String[] parts = hour.split(":");
+            int th = Integer.parseInt(parts[0]);
+            int tm = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            int nowM = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE);
+            int targetM = th * 60 + tm;
+            int diff = targetM - nowM;
+            if (diff == 20) {
+                AppLog.add(ctx, TAG, "Auto-envio: aviso -20 min saldo → " + dest);
+                // consulta saldo SIM ativo e notifica
+                final int sim = Prefs.getSimAtivo(ctx);
+                UssdTransferManager.consultarSaldo(ctx, sim, new UssdTransferManager.SaldoCallback() {
+                    @Override public void onErro(int s, String m) { AppLog.add(ctx, TAG, "Auto-envio aviso erro: " + m); }
+                    @Override public void onSaldoLido(int s, int saldoMB) {
+                        AppLog.add(ctx, TAG, "Auto-envio aviso: SIM" + s + " = " + saldoMB + "MB → " + dest);
+                    }
+                });
+            } else if (diff == 3) {
+                AppLog.add(ctx, TAG, "Auto-envio: -3 min executar envio quase total → " + dest);
+                final int sim = Prefs.getSimAtivo(ctx);
+                UssdTransferManager.consultarSaldo(ctx, sim, new UssdTransferManager.SaldoCallback() {
+                    @Override public void onErro(int s, String m) { AppLog.add(ctx, TAG, "Auto-envio erro saldo: " + m); }
+                    @Override public void onSaldoLido(int s, int saldoMB) {
+                        if (saldoMB <= 10) {
+                            AppLog.add(ctx, TAG, "Auto-envio: saldo " + saldoMB + "MB <=10 — não envia");
+                            return;
+                        }
+                        int enviar = saldoMB - 10;
+                        if (enviar < 100) {
+                            AppLog.add(ctx, TAG, "Auto-envio: " + enviar + "MB <100 — não envia");
+                            return;
+                        }
+                        UssdTransferManager.transferir(ctx, enviar, dest, new UssdTransferManager.ResultadoCallback() {
+                            @Override public void onErro(String m) { AppLog.add(ctx, TAG, "Auto-envio falhou: " + m); }
+                            @Override public void onFalhaSaldoInsuficiente(String d) { AppLog.add(ctx, TAG, "Auto-envio saldo insuf: " + d); }
+                            @Override public void onSucesso(int simR, int rest) {
+                                AppLog.add(ctx, TAG, "Auto-envio OK: enviou até restar " + rest + "MB");
+                            }
+                        });
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            AppLog.add(ctx, TAG, "Auto-envio: " + t.getMessage());
+        }
+    }
+
     private void consultarFila(final Context ctx) {
         if (processandoPedido || consultandoFila) return;
-        // Nunca iniciar o motor recuperado enquanto o motor Lacoste estiver a executar STOCK/USSD.
-        try {
-            Map<String, ?> stockAgent = expo.modules.mozussd.ClientesMbAgent.INSTANCE.status(ctx);
-            if (expo.modules.mozussd.UssdSession.INSTANCE.active()
-                    || expo.modules.mozussd.ClientesMbAgent.INSTANCE.hasWork(ctx)
-                    || Boolean.TRUE.equals(stockAgent.get("busy"))) return;
-        } catch (Throwable ignored) {}
+        // UNIÃO: lock local do motor antigo apenas (processandoPedido/consultandoFila)
+        // Não consulta UssdSession/ClientesMbAgent — esses deixaram de ser executores.
         consultandoFila = true;
 
         AppLog.add(

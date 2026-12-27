@@ -7,54 +7,40 @@ import { requireNativeModule } from 'expo-modules-core';
 
 const Native = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
 
-async function sessaoValida(): Promise<boolean> {
-  try {
-    const vals = await AsyncStorage.multiGet(['session_active', 'device_token', 'license_expires_at']);
-    const active = vals[0][1] === '1';
-    const token = vals[1][1];
-    const exp = vals[2][1];
-    if (!active || !token || token.length < 16) return false;
-    if (exp && new Date(exp) <= new Date()) {
-      // Expirado: bloquear e parar executor
-      await AsyncStorage.setItem('session_active', '0');
-      try { if (Native?.stopBackgroundMonitor) await Native.stopBackgroundMonitor(); } catch {}
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
+/**
+ * Layout oficial: WebView (index) com HTML completo (inclui bloqueio).
+ * A sessão é validada no bridge activateDevice / getSessionStatus.
+ * Se expirar, limpa sessão; o HTML volta ao lock.
+ */
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
-  const [ok, setOk] = useState(false);
-  const segments = useSegments();
   const router = useRouter();
+  const segments = useSegments();
 
   useEffect(() => {
     (async () => {
-      const v = await sessaoValida();
-      setOk(v);
+      try {
+        const exp = await AsyncStorage.getItem('license_expires_at');
+        if (exp && new Date(exp) <= new Date()) {
+          await AsyncStorage.setItem('session_active', '0');
+          try { if (Native?.stopBackgroundMonitor) await Native.stopBackgroundMonitor(); } catch {}
+        }
+      } catch {}
       setReady(true);
     })();
-    // Revalidar periodicamente (token a expirar durante o uso)
-    const t = setInterval(async () => {
-      const v = await sessaoValida();
-      setOk(v);
-    }, 60000);
-    return () => clearInterval(t);
   }, []);
 
   useEffect(() => {
     if (!ready) return;
-    const onAtivacao = segments[0] === 'ativacao';
-    if (!ok && !onAtivacao) {
-      router.replace('/ativacao');
-    } else if (ok && onAtivacao) {
-      router.replace('/(tabs)');
+    // Evita ficar preso em rotas antigas (tabs/ativacao) — interface oficial é index WebView
+    const first = segments[0];
+    if (first && first !== 'index' && first !== undefined) {
+      // permite deep links só se necessário; default index
+      if (['(tabs)', 'ativacao', 'automation', 'balance', 'orders', 'settings'].includes(String(first))) {
+        router.replace('/');
+      }
     }
-  }, [ready, ok, segments]);
+  }, [ready, segments]);
 
   if (!ready) {
     return (

@@ -24,11 +24,8 @@ export default function Ativacao() {
 
   useEffect(() => {
     (async () => {
-      let id = '';
-      try { id = String(await Native?.getAndroidId?.() || '').trim(); } catch {}
-      if (!id) { try { id = String(Application.androidId || '').trim(); } catch {} }
-      if (id && id.length >= 8) { setAndroidId(id); try { await AsyncStorage.setItem('device_id', id); } catch {} }
-      else setErro('Não foi possível ler o Android ID real deste aparelho. Fecha e abre o app novamente.');
+      const id = String(Application.androidId || '').trim();
+      setAndroidId(id);
       try {
         const vals = await AsyncStorage.multiGet(['device_token', 'group_id', 'license_expires_at']);
         if (vals[0][1]) setToken(vals[0][1]);
@@ -37,20 +34,42 @@ export default function Ativacao() {
           setExpiresAt(vals[2][1]);
           calcDias(vals[2][1]);
         }
-        // Se já válido, libertar
-        if (id && vals[0][1] && vals[2][1] && new Date(vals[2][1]) > new Date()) {
-          // revalidar em silêncio
+        // Só entra se token + expiração futura existirem (nunca sem validar expira)
+        const tok = vals[0][1];
+        const exp = vals[2][1];
+        if (tok && exp && new Date(exp) > new Date()) {
+          // validação rápida API (máx 2s); se falhar rede mas exp local ok, entra
           try {
-            const r = await api.activateDevice(vals[0][1], id);
-            if (r?.ok && r.expiresAt && new Date(r.expiresAt) > new Date()) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 2000);
+            const r = await fetch(`${API_BASE_URL}/v1/device/activate`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ androidId: id, device_id: id, token: tok }),
+              signal: controller.signal,
+            });
+            clearTimeout(timer);
+            const d = await r.json().catch(() => ({} as any));
+            if (r.ok && d.ok !== false && !(d.expiresAt && new Date(d.expiresAt) <= new Date())) {
+              if (d.expiresAt) await AsyncStorage.setItem('license_expires_at', String(d.expiresAt));
+              if (d.groupId) await AsyncStorage.setItem('group_id', String(d.groupId));
               await AsyncStorage.setItem('session_active', '1');
-              if (r.expiresAt) await AsyncStorage.setItem('license_expires_at', String(r.expiresAt));
-              if (r.groupId) await AsyncStorage.setItem('group_id', String(r.groupId));
-              router.replace('/(tabs)');
+              router.replace('/');
+            } else if (d.expiresAt && new Date(d.expiresAt) <= new Date()) {
+              await AsyncStorage.setItem('session_active', '0');
+              setErro(d.message || 'Aluguer expirado.');
+            } else {
+              // resposta inválida mas exp local ainda válida → entra (offline)
+              await AsyncStorage.setItem('session_active', '1');
+              router.replace('/');
             }
           } catch {
-            await AsyncStorage.setItem('session_active', '0');
+            // timeout/rede: exp local válida → entra
+            await AsyncStorage.setItem('session_active', '1');
+            router.replace('/');
           }
+        } else {
+          await AsyncStorage.setItem('session_active', '0');
         }
       } catch {}
     })();
@@ -66,12 +85,6 @@ export default function Ativacao() {
       const h = Math.floor((ms % 86400000) / 3600000);
       setDiasRestantes(d > 0 ? `${d} dia(s) e ${h}h` : `${h} hora(s)`);
     } catch { setDiasRestantes(null); }
-  }
-
-  async function copiarAndroidId() {
-    if (!androidId) return;
-    try { await Clipboard.setStringAsync(androidId); Alert.alert('Copiado', 'Android ID copiado.'); }
-    catch { Alert.alert('Erro', 'Não foi possível copiar o Android ID.'); }
   }
 
   async function colarToken() {
@@ -108,11 +121,19 @@ export default function Ativacao() {
       const body: any = { androidId, device_id: androidId, token: tok };
       if (gid) body.groupId = gid;
 
-      const r = await fetch(`${API_BASE_URL}/v1/device/activate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2000);
+      let r: Response;
+      try {
+        r = await fetch(`${API_BASE_URL}/v1/device/activate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       const d = await r.json().catch(() => ({} as any));
       if (!r.ok || d.ok === false) {
         await AsyncStorage.multiSet([['session_active', '0']]);
@@ -159,7 +180,7 @@ export default function Ativacao() {
         if (Native?.syncFcm) await Native.syncFcm();
       } catch {}
 
-      router.replace('/(tabs)');
+      router.replace('/');
     } catch (e: any) {
       setErro(e.message || String(e));
       await AsyncStorage.setItem('session_active', '0');
@@ -219,10 +240,7 @@ export default function Ativacao() {
           </Pressable>
 
           <Text style={s.label}>Android ID deste aparelho</Text>
-          <Text style={s.id} selectable>{androidId || 'A obter Android ID…'}</Text>
-          <Pressable style={s.btnGhost} onPress={copiarAndroidId} disabled={!androidId}>
-            <Text style={s.btnGhostT}>📋 COPIAR ANDROID ID</Text>
-          </Pressable>
+          <Text style={s.id} selectable>{androidId || '…'}</Text>
         </View>
 
         {erro ? (

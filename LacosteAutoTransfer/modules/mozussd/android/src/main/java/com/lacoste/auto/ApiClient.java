@@ -246,28 +246,58 @@ public class ApiClient {
         }
     }
 
+    /** UNIÃO: claim atómico POST /devices/:deviceId/pull (não lista GET que devolve sent/running). */
     static /* synthetic */ void lambda$buscarPedidos$3(String base, Context ctx, String token, PedidosCallback cb) {
         try {
-            URL u = new URL(base + "/autosistema/pedidos/dispositivo");
+            String androidId = obterAndroidId(ctx);
+            // Preferir pull atómico
+            URL u = new URL(base + "/devices/" + androidId + "/pull");
             HttpURLConnection conn = (HttpURLConnection) u.openConnection();
-            conn.setRequestMethod("GET");
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(15000);
-            conn.setRequestProperty("X-Android-Id", obterAndroidId(ctx));
-            conn.setRequestProperty("X-Device-ID", obterAndroidId(ctx));
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("X-Android-Id", androidId);
+            conn.setRequestProperty("X-Device-ID", androidId);
             conn.setRequestProperty("Authorization", "Bearer " + token);
             conn.setRequestProperty("X-App-Token", token);
+            try {
+                java.io.OutputStream os = conn.getOutputStream();
+                os.write("{}".getBytes("UTF-8"));
+                os.close();
+            } catch (Throwable ignored) {}
             JSONObject resp = lerResposta(conn);
             conn.disconnect();
-            if (resp != null && resp.optBoolean("ok", false)) {
-                JSONArray pedidos = resp.optJSONArray("pedidos");
-                if (pedidos == null) pedidos = resp.optJSONArray("fila");
-                cb.onPedidos(pedidos != null ? pedidos : new JSONArray());
-            } else {
-                cb.onErro(resp != null ? resp.optString("message", "Erro desconhecido") : "Sem resposta do painel");
+            JSONArray pedidos = new JSONArray();
+            if (resp != null) {
+                // Formato pull: { job: { jobId, ... } } ou null
+                if (resp.has("job") && !resp.isNull("job")) {
+                    JSONObject job = resp.optJSONObject("job");
+                    if (job != null) {
+                        JSONObject ped = new JSONObject();
+                        ped.put("pedidoId", job.optString("jobId", job.optString("id", "")));
+                        ped.put("jobId", job.optString("jobId", ""));
+                        ped.put("type", job.optString("type", "megas"));
+                        ped.put("sim", job.optInt("sim", 1));
+                        if (job.has("number")) ped.put("numero", job.optString("number"));
+                        if (job.has("destination")) ped.put("numero", job.optString("destination"));
+                        if (job.has("mb")) ped.put("quantidadeMB", job.optInt("mb"));
+                        if (job.has("quantityMb")) ped.put("quantidadeMB", job.optInt("quantityMb"));
+                        if (job.has("repetitions")) ped.put("stockRepetitions", job.optInt("repetitions"));
+                        if (job.has("targetValue")) ped.put("stockTarget", job.optString("targetValue"));
+                        pedidos.put(ped);
+                    }
+                } else if (resp.optBoolean("ok", false)) {
+                    // fallback legível se API devolver lista (não deve incluir sent/running no pull)
+                    JSONArray arr = resp.optJSONArray("pedidos");
+                    if (arr == null) arr = resp.optJSONArray("fila");
+                    if (arr != null) pedidos = arr;
+                }
             }
+            cb.onPedidos(pedidos);
         } catch (Exception e) {
-            cb.onErro("Erro de rede: " + e.getMessage());
+            cb.onErro("Erro de rede (pull): " + e.getMessage());
         }
     }
 

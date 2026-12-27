@@ -1,276 +1,289 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { BackHandler, PermissionsAndroid, Platform, ToastAndroid, Linking } from 'react-native';
+import React, { useCallback, useRef } from 'react';
+import { BackHandler, Platform, ToastAndroid, Linking, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { requireNativeModule } from 'expo-modules-core';
 import * as Application from 'expo-application';
 import * as Clipboard from 'expo-clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api, API_BASE_URL } from '../src/api';
+import { API_BASE_URL } from '../src/api';
 import { INDEX_HTML } from '../src/indexHtml';
 
-const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
+const Native: any = (() => {
+  try { return requireNativeModule('MozUssd'); } catch { return null; }
+})();
 
-type BridgeMessage = { id: string; method: string; args?: any[] };
+type Msg = { id: string; method: string; args?: any[] };
+
+async function authHeaders() {
+  const token = (await AsyncStorage.getItem('device_token')) || '';
+  const id = String(Application.androidId || '');
+  return {
+    Authorization: `Bearer ${token}`,
+    'X-App-Token': token,
+    'X-Device-ID': id,
+    'X-Android-Id': id,
+    'Content-Type': 'application/json',
+  };
+}
+
+async function apiGet(path: string) {
+  const h = await authHeaders();
+  const r = await fetch(`${API_BASE_URL}${path}`, { headers: h });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+async function apiPost(path: string, body: any) {
+  const h = await authHeaders();
+  const r = await fetch(`${API_BASE_URL}${path}`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || j.error || `HTTP ${r.status}`);
+  return j;
+}
 
 export default function AppHome() {
   const web = useRef<WebView>(null);
-  const sessionTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const sessionMode = useRef<'balance' | 'transfer' | 'credit' | 'stock' | null>(null);
-  const recordedSession = useRef<string>('');
 
   const sendResult = useCallback((id: string, ok: boolean, value: any) => {
-    const js = `window.__nativeResponse && window.__nativeResponse(${JSON.stringify(id)},${ok ? 'true' : 'false'},${JSON.stringify(value)}); true;`;
+    const js = `window.__nativeResponse&&window.__nativeResponse(${JSON.stringify(id)},${ok ? 'true' : 'false'},${JSON.stringify(value)});true;`;
     web.current?.injectJavaScript(js);
   }, []);
 
-  const requireNative = () => {
-    if (!Native) throw new Error('Módulo nativo MozUssd não carregado. Instale o dev build Android; Expo Go não suporta este módulo.');
+  const N = () => {
+    if (!Native) throw new Error('Módulo MozUssd indisponível. Use o APK compilado (não Expo Go).');
     return Native;
   };
 
-  // O Android ID é obtido diretamente de Settings.Secure pelo módulo nativo,
-  // tal como no layout.zip (ApiClient.obterAndroidId). O valor do Expo fica
-  // apenas como fallback para ambientes de desenvolvimento.
-  const readAndroidId = async (): Promise<string> => {
-    const candidates: string[] = [];
-    try {
-      const value = await requireNative().getAndroidId();
-      const id = String(value || '').trim();
-      if (id) candidates.push(id);
-    } catch {}
-    try {
-      const expoId = String(Application.androidId || '').trim();
-      if (expoId) candidates.push(expoId);
-    } catch {}
-    const id = candidates.find(x => x.length >= 8) || '';
-    if (id) {
-      try { await AsyncStorage.setItem('device_id', id); } catch {}
-    }
-    return id;
-  };
-
-  const requestPermissions = async (permissions: string[]) => {
-    if (Platform.OS !== 'android') throw new Error('Esta permissão só está disponível no Android.');
-    const result = await PermissionsAndroid.requestMultiple(permissions as any);
-    return Object.values(result).every(v => v === PermissionsAndroid.RESULTS.GRANTED);
-  };
-
-  const watchSession = (mode: 'balance' | 'transfer' | 'credit' | 'stock') => {
-    if (sessionTimer.current) clearInterval(sessionTimer.current);
-    sessionMode.current = mode;
-    const started = Date.now();
-    sessionTimer.current = setInterval(async () => {
-      try {
-        const status = await requireNative().getStatus();
-        const session = status?.session || {};
-        if (session.active) {
-          if (mode === 'stock') { const progress='Repetição '+(session.stockCurrent||1)+' de '+(session.stockTotal||'?')+'\n'+(session.stockResults||[]).join('\n')+'\n'+(session.lastContent||''); web.current?.injectJavaScript(`if(window.stockSessionProgress) stockSessionProgress(${JSON.stringify(progress)}); true;`); }
-          if (Date.now() - started > 150000) {
-            const warning = 'A sessão USSD continua aberta. Verifique o menu da operadora; a aplicação continua a aguardar o estado final.';
-            if (mode === 'credit') web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify(warning)}; true;`);
-            else if (mode === 'transfer') web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify(warning)},false); true;`);
-          }
-          return;
-        }
-        const state = String(session.state || 'UNKNOWN');
-        if (!['SUCCESS', 'COMPLETED', 'FAILED', 'UNKNOWN', 'CANCELLED'].includes(state)) return;
-        if (sessionTimer.current) clearInterval(sessionTimer.current);
-        sessionTimer.current = null;
-        const content = String(session.lastContent || '');
-        web.current?.injectJavaScript('if(window.releaseTransferButtons) releaseTransferButtons(); true;');
-        if (mode === 'stock') {
-          const detail = (session.stockResults || []).join('\n') || session.error || session.lastContent || state;
-          web.current?.injectJavaScript(`if(window.stockSessionFinished) stockSessionFinished(${JSON.stringify(detail)},${JSON.stringify(state)}); true;`);
-        } else if (mode === 'balance') {
-          const match = content.match(/([0-9][0-9.,]*)\s*(?:MB|MEGAS|MEGABYTES)/i);
-          if (match) {
-            const balance = match[1].replace(',', '.');
-            const sim = Number(session.slot || 0) + 1;
-            await requireNative().setBalance(sim, balance);
-            web.current?.injectJavaScript(`setSaldos(${sim === 1 ? JSON.stringify(balance) : "null"},${sim === 2 ? JSON.stringify(balance) : "null"}); setOperacaoStatus(${JSON.stringify('Saldo lido do SIM ' + sim + ': ' + balance + ' MB')},true); true;`);
-          } else {
-            web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify('USSD terminou sem um valor MB reconhecível. Resposta: ' + content)},false); true;`);
-          }
-        } else {
-          if (state === 'SUCCESS' || state === 'COMPLETED') {
-            const sim = Number(session.slot || 0) + 1;
-            if (mode === 'transfer') {
-              const key = String(session.finishedAt || session.startedAt || '');
-              if (key && key !== recordedSession.current) { recordedSession.current = key; await requireNative().recordTransferSuccess(sim); }
-              web.current?.injectJavaScript(`setOperacaoStatus('Operadora confirmou a transferência de MB no SIM ${sim}.',true); true;`);
-            } else {
-              web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify('Saldo consultado: ')}+${JSON.stringify(session.creditBalance>=0?session.creditBalance+' MT. ':'') }+${JSON.stringify('Operadora confirmou a transferência de crédito no SIM ' + sim + '.')}; true;`);
-            }
-          } else {
-            const message = (mode === 'credit' ? 'Saldo lido: '+(session.creditBalance>=0?session.creditBalance+' MT. ':'')+'Crédito não confirmado: ' : 'Transferência não confirmada: ') + (session.error || state);
-            if (mode === 'credit') web.current?.injectJavaScript(`document.getElementById('creditStatus').textContent=${JSON.stringify(message)}; true;`);
-            else web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify(message)},false); true;`);
-          }
-        }
-        sessionMode.current = null;
-      } catch (e: any) {
-        if (sessionTimer.current) clearInterval(sessionTimer.current);
-        sessionTimer.current = null;
-        web.current?.injectJavaScript(`setOperacaoStatus(${JSON.stringify(e?.message || String(e))},false); true;`);
-      }
-    }, 1200);
-  };
-
-  const handle = async (method: string, args: any[]) => {
-    const native = requireNative();
+  const handle = useCallback(async (method: string, args: any[] = []) => {
     switch (method) {
-      case 'onUiReady': {
-        const [base] = await AsyncStorage.multiGet(['api_url']);
-        await AsyncStorage.setItem('api_url', API_BASE_URL);
-        const idBoot = await readAndroidId();
-        if (idBoot) await AsyncStorage.setItem('device_id', idBoot);
-        const token = await AsyncStorage.getItem('device_token');
-        const id = await readAndroidId();
-        if (token && id) {
-          await AsyncStorage.setItem('api_url', API_BASE_URL);
-          try { await api.heartbeat(); } catch {}
-          try { await native.configureRemote(JSON.stringify({ enabled: true, baseUrl: API_BASE_URL, deviceId: id, deviceToken: token, pullUrl: API_BASE_URL + '/devices/' + id + '/pull', resultUrl: API_BASE_URL + '/devices/' + id + '/result', apiMode: true })); await native.startBackgroundMonitor(); } catch {}
-        }
-        return { ready: true, apiConfigured: true, apiBase: API_BASE_URL, deviceId: id };
-      }
-      case 'getAndroidId': return await readAndroidId();
-      case 'health': return api.health();
-      case 'searchReceiptById': return api.searchReceipt(String(args[0]||'').replace(/\s+/g,''));
-      case 'openNotificationSettings': await Linking.openSettings(); return true;
-      case 'getApiBase': return API_BASE_URL;
-      case 'setApiBase': return API_BASE_URL;
-      case 'requestBotPairing': {
-        const id = await readAndroidId();
-        if (!id) throw new Error('Android ID indisponível.');
-        const enrolled = await api.enrollDevice(id);
-        return { deviceId: id, message: 'ID registado. No grupo WhatsApp, um gestor deve executar: .associardispositivo ' + id + ' 7. Depois cole o token enviado pelo bot na página Licença.' , status: enrolled.status };
+      case 'getAndroidId':
+        return String(Application.androidId || '');
+      case 'copyText':
+      case 'copy':
+        await Clipboard.setStringAsync(String(args[0] ?? ''));
+        if (Platform.OS === 'android') ToastAndroid.show('Copiado', ToastAndroid.SHORT);
+        return true;
+      case 'closeApp':
+        BackHandler.exitApp();
+        return true;
+      case 'openUrl':
+        await Linking.openURL(String(args[0] || ''));
+        return true;
+      case 'getApiBase':
+        return API_BASE_URL;
+      case 'getSessionStatus': {
+        const vals = await AsyncStorage.multiGet(['session_active', 'device_token', 'license_expires_at']);
+        const active = vals[0][1] === '1';
+        const token = vals[1][1];
+        const exp = vals[2][1];
+        const ok = active && !!token && token.length >= 8 && (!exp || new Date(exp) > new Date());
+        return { active: ok, expiresAt: exp, hasToken: !!token };
       }
       case 'activateDevice': {
         const token = String(args[0] || '').trim();
-        if (!token) throw new Error('Cole o token enviado pelo bot.');
-        const id = await readAndroidId();
-        if (!id) throw new Error('ID Android não encontrado. Fecha e abre a app, ou reinicia o telefone, e tenta de novo.');
-        // Token novo substitui o antigo localmente antes de qualquer chamada
-        try { await AsyncStorage.multiRemove(['device_token', 'sms_token']); } catch {}
-        await AsyncStorage.multiSet([['device_id', id], ['api_url', API_BASE_URL]]);
-        // enroll em paralelo sem bloquear a activação (não pode impedir token novo)
-        const enrollP = api.enrollDevice(id).catch(() => null);
-        const status = await api.activateDevice(token, id);
-        try { await enrollP; } catch {}
-        const apiBase = (api as any).getPreferredBase ? (api as any).getPreferredBase() : API_BASE_URL;
+        const groupId = String(args[1] || '').trim();
+        const androidId = String(Application.androidId || '');
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
         try {
-          await native.configureRemote(JSON.stringify({
-            enabled: true,
-            baseUrl: apiBase,
-            deviceId: id,
-            deviceToken: token,
-            pullUrl: apiBase + '/devices/' + id + '/pull',
-            resultUrl: apiBase + '/devices/' + id + '/result',
-            apiMode: true,
-          }));
-          try { if (typeof native.syncFcm === 'function') await native.syncFcm(); } catch (e) { console.log('syncFcm', e); }
-          await native.startBackgroundMonitor();
-        } catch (e: any) {
-          console.log('configureRemote', e?.message || e);
+          const r = await fetch(`${API_BASE_URL}/v1/device/activate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ androidId, device_id: androidId, token, group_id: groupId || undefined }),
+            signal: controller.signal,
+          });
+          const d = await r.json().catch(() => ({} as any));
+          if (!r.ok || d.ok === false) throw new Error(d.message || 'Ativação recusada');
+          await AsyncStorage.setItem('session_active', '1');
+          await AsyncStorage.setItem('device_token', token);
+          if (groupId) await AsyncStorage.setItem('group_id', groupId);
+          if (d.expiresAt) await AsyncStorage.setItem('license_expires_at', String(d.expiresAt));
+          if (d.groupId) await AsyncStorage.setItem('group_id', String(d.groupId));
+          try {
+            if (Native?.configureRemote) {
+              await Native.configureRemote(JSON.stringify({
+                apiBase: API_BASE_URL,
+                token,
+                androidId,
+                groupId: d.groupId || groupId || '',
+              }));
+            }
+            if (Native?.startBackgroundMonitor) await Native.startBackgroundMonitor();
+            if (Native?.syncFcm) await Native.syncFcm();
+          } catch {}
+          return { ok: true, ...d, deviceId: androidId };
+        } finally {
+          clearTimeout(timer);
         }
-        return { ok: true, status, deviceId: id, message: status?.message || 'Dispositivo autorizado e agente remoto configurado.', apiBase };
       }
-      case 'getStatus': return native.getStatus();
-      case 'getServiceStatus': return native.getServiceStatus();
-      case 'getPermissionStatus': {
-        const p = await native.getPermissionStatus();
-        const phone = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CALL_PHONE) && await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_PHONE_STATE);
-        const sms = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS);
-        const notifications = Platform.Version < 33 || await PermissionsAndroid.check('android.permission.POST_NOTIFICATIONS' as any);
-        return { ...p, phone, sms, notifications };
-      }
-      case 'requestPhonePermission': return requestPermissions([PermissionsAndroid.PERMISSIONS.CALL_PHONE, PermissionsAndroid.PERMISSIONS.READ_PHONE_STATE]);
-      case 'requestSmsPermissions': return requestPermissions([PermissionsAndroid.PERMISSIONS.RECEIVE_SMS, PermissionsAndroid.PERMISSIONS.SEND_SMS]);
-      case 'requestNotificationPermission': return Platform.Version < 33 ? true : requestPermissions(['android.permission.POST_NOTIFICATIONS']);
-      case 'openAccessibilitySettings': return native.openAccessibilitySettings();
-      case 'requestBatteryOptimizationExemption': return native.openBatteryOptimizationSettings();
-      case 'openBackgroundSettings': return native.openBackgroundSettings();
-      case 'startBackgroundMonitor': return native.startBackgroundMonitor();
-      case 'stopBackgroundMonitor': return native.stopBackgroundMonitor();
-      case 'resetDailyLimit': return native.resetDailyLimit(Number(args[0]));
-      case 'resetAllDailyLimits': return native.resetAllDailyLimits();
-      case 'setFixedNumber': return native.setFixedNumber(Number(args[0]), String(args[1] || ''));
-      case 'setCreditSimPreference': return native.setCreditSimPreference(Number(args[0]));
-      case 'startStock': { const repetitions=Number(args[0]); const value=String(args[1]||'').trim(); const sim=Number(args[2]||1); const result=await native.startStock(repetitions,value,sim); watchSession('stock'); return result; }
-      case 'sendCreditTransfer': {
-        const value = String(args[0] || '').trim();
-        const number = String(args[1] || '').replace(/\D/g, '');
-        const sim = Number(args[2] || 1);
-        const result = await native.sendCreditTransfer(value, number, sim);
-        watchSession('credit');
-        return result;
-      }
-      case 'sendManualTransfer': {
-        const mb = Number(String(args[0] || '').replace(/\D/g, ''));
-        const number = String(args[1] || '').replace(/\D/g, '');
-        const sim = Number(args[2] || 1);
-        const result = await native.sendManualTransfer(mb, number, sim);
-        watchSession('transfer');
-        return result;
-      }
-      case 'consultBalance': {
-        const sim = Number(args[0]);
-        const result = await native.consultBalance(sim);
-        watchSession('balance');
-        return result;
-      }
-      case 'executeDeviceCommand': {
-        const command = String(args[0] || '').toLowerCase();
-        if (command === 'resetar') { await native.resetAllDailyLimits(); return { message: 'Limites locais dos dois SIM resetados.' }; }
-        if (command === 'limites') { const st = await native.getStatus(); return { message: 'SIM1: ' + st.transferenciasRestantesSim1 + ' · SIM2: ' + st.transferenciasRestantesSim2 }; }
-        if (command === 'consultar') { const r = await native.consultBalance(1); watchSession('balance'); return r; }
-        if (command === 'libertar') return api.orders();
-        throw new Error('Comando não reconhecido: ' + command);
-      }
-      case 'saveProfit': return api.saveProfit(Number(args[0]), Number(args[1]));
-      case 'getProfits': return api.profits();
-      case 'listOrders': return api.orders();
-      case 'copyText': await Clipboard.setStringAsync(String(args[0] || '')); return true;
-      case 'getDiagnostics': return { current: await native.getDiagnostics(), history: await native.getUssdHistory() };
-      case 'clearDiagnostics': return native.clearDiagnostics();
-      case 'getSmsConfig': return native.getSmsConfig();
-      case 'getSmsHistory': return native.getSmsHistory();
-      case 'configureSms': return native.configureSms(String(args[0] || '{}'));
-      case 'clearSmsHistory': return native.clearSmsHistory();
-      case 'kickSmsQueue': return native.kickSmsQueue();
-      case 'registerSmsDevice': {
-        const result = await api.registerSmsDevice();
-        const base = (await AsyncStorage.getItem('api_url')) || '';
-        await native.configureSms(JSON.stringify({ url: base.replace(/\/$/, '') + '/api/recibo', apiKey: result.token, paymentEnabled: false, enabled: false, backgroundEnabled: true, wakeOnSms: true, wakeOnWebhook: true, consentVersion: 1 }));
-        return result;
-      }
-      case 'closeApp': BackHandler.exitApp(); return true;
-      default: throw new Error('Ação ainda não implementada no bridge: ' + method);
+      case 'consultBalance':
+        return N().consultBalance?.(Number(args[0] || 1));
+      case 'sendManualTransfer':
+        return N().sendManualTransfer?.(Number(args[0]), String(args[1] || ''), Number(args[2] || 1));
+      case 'sendCreditTransfer':
+        return N().sendCreditTransfer?.(String(args[0] || ''), String(args[1] || ''), Number(args[2] || 1));
+      case 'startStock':
+        return N().startStock?.(Number(args[0] || 1), String(args[1] || ''), Number(args[2] || 1));
+      case 'getStatus':
+      case 'getServiceStatus':
+        return N().getStatus?.() ?? N().getServiceStatus?.() ?? {};
+      case 'getPermissionStatus':
+        return N().getPermissionStatus?.() ?? {};
+      case 'getDiagnostics':
+        return N().getDiagnostics?.() ?? {};
+      case 'clearDiagnostics':
+        return N().clearDiagnostics?.() ?? true;
+      case 'openAccessibilitySettings':
+        return N().openAccessibilitySettings?.() ?? true;
+      case 'requestPhonePermission':
+        return N().requestPhonePermission?.() ?? true;
+      case 'requestSmsPermissions':
+        return N().requestSmsPermissions?.() ?? true;
+      case 'startBackgroundMonitor':
+        return N().startBackgroundMonitor?.() ?? false;
+      case 'stopBackgroundMonitor':
+        return N().stopBackgroundMonitor?.() ?? false;
+      case 'syncFcm':
+        return N().syncFcm?.() ?? true;
+      case 'getSmsConfig':
+        return N().getSmsConfig?.() ?? {};
+      case 'configureSms':
+        return N().configureSms?.(String(args[0] || '{}'));
+      case 'getSmsHistory':
+        return N().getSmsHistory?.() ?? [];
+      case 'clearSmsHistory':
+        return N().clearSmsHistory?.() ?? true;
+      case 'kickSmsQueue':
+        return N().kickSmsQueue?.() ?? true;
+      case 'registerSmsDevice':
+        return N().registerSmsDevice?.() ?? {};
+      case 'searchReceiptById':
+        return N().searchReceiptById?.(String(args[0] || '')) ?? { receipt: {} };
+      case 'resetDailyLimit':
+        return N().resetDailyLimit?.(Number(args[0] || 1));
+      case 'resetAllDailyLimits':
+        return N().resetAllDailyLimits?.() ?? true;
+      case 'setFixedNumber':
+        return N().setFixedNumber?.(Number(args[0] || 1), String(args[1] || ''));
+      case 'setCreditSimPreference':
+        return N().setCreditSimPreference?.(Number(args[0] || 0));
+      case 'setSpeechPreferences':
+        await AsyncStorage.setItem('speech_prefs', String(args[0] || '{}'));
+        try { return await N().setSpeechPreferences?.(String(args[0] || '{}')); } catch { return true; }
+      case 'setNotificationPreferences':
+        await AsyncStorage.setItem('notify_prefs', String(args[0] || '{}'));
+        try { return await N().setNotificationPreferences?.(String(args[0] || '{}')); } catch { return true; }
+      case 'getNotifications':
+        try { return await N().getNotifications?.(); } catch {
+          return { items: [], message: 'Notificações locais vazias' };
+        }
+      case 'requestBotPairing':
+        return {
+          deviceId: String(Application.androidId || ''),
+          id: String(Application.androidId || ''),
+          message: 'Use o Android ID no bot (.sacar / associar) com o grupo indicado.',
+          groupId: args[0] || null,
+        };
+      case 'getDashboardStats':
+        try { return await apiGet('/v1/device/dashboard'); }
+        catch (e: any) {
+          try {
+            const p = await apiGet('/v1/device/profits');
+            return {
+              profit: p.today ?? p.profitToday ?? 0,
+              revenue: p.revenueToday ?? 0,
+              ordersToday: p.ordersToday ?? 0,
+              mbToday: p.mbToday ?? 0,
+            };
+          } catch {
+            return { profit: 0, revenue: 0, ordersToday: 0, mbToday: 0, error: e.message };
+          }
+        }
+      case 'getTopSellingPackages':
+      case 'getSalesStats':
+        try { return await apiGet('/v1/device/top-packages'); }
+        catch (e: any) { return { packages: [], error: e.message }; }
+      case 'getOrders':
+      case 'getOrdersFromApi':
+        try {
+          const j = await apiGet('/v1/device/orders');
+          return j.orders || j.items || j;
+        } catch (e: any) {
+          return { orders: [], error: e.message };
+        }
+      case 'getPaymentQueue':
+        try { return await apiGet('/v1/device/payment-queue'); }
+        catch (e: any) { return { items: [], error: e.message }; }
+      case 'getProfits':
+        try { return await apiGet('/v1/device/profits'); }
+        catch (e: any) { return { today: 0, series: [], packages: [], error: e.message }; }
+      case 'health':
+        try {
+          const r = await fetch(`${API_BASE_URL}/health`);
+          return await r.json();
+        } catch (e: any) {
+          return { ok: false, message: e.message };
+        }
+      default:
+        if (Native && typeof Native[method] === 'function') {
+          return await Native[method](...args);
+        }
+        throw new Error('Método não disponível: ' + method);
     }
-  };
+  }, []);
 
-  const onMessage = async (event: WebViewMessageEvent) => {
-    let msg: BridgeMessage;
-    try { msg = JSON.parse(event.nativeEvent.data); } catch { return; }
-    if (!msg?.id || !msg.method) return;
-    try { const result = await handle(msg.method, msg.args || []); sendResult(msg.id, true, result ?? null); }
-    catch (e: any) { sendResult(msg.id, false, e?.message || String(e)); }
-  };
+  const onMessage = useCallback(async (ev: WebViewMessageEvent) => {
+    let msg: Msg;
+    try { msg = JSON.parse(ev.nativeEvent.data); } catch { return; }
+    if (!msg?.id || !msg?.method) return;
+    try {
+      const value = await handle(msg.method, msg.args || []);
+      sendResult(msg.id, true, value);
+    } catch (e: any) {
+      sendResult(msg.id, false, { message: e?.message || String(e) });
+    }
+  }, [handle, sendResult]);
 
-  useEffect(() => () => { if (sessionTimer.current) clearInterval(sessionTimer.current); }, []);
+  const injected = `
+    (function(){
+      if (window.__lacosteBridge) return true;
+      window.__lacosteBridge = true;
+      var seq = 0, pending = {};
+      window.__nativeResponse = function(id, ok, value) {
+        var p = pending[id]; if (!p) return;
+        delete pending[id];
+        if (ok) p.resolve(value); else p.reject(new Error((value && value.message) || 'Erro nativo'));
+      };
+      window.chamarNativo = function(method) {
+        var args = Array.prototype.slice.call(arguments, 1);
+        var id = 'm' + (++seq);
+        return new Promise(function(resolve, reject) {
+          pending[id] = { resolve: resolve, reject: reject };
+          if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ id: id, method: method, args: args }));
+          } else reject(new Error('Bridge indisponível'));
+        });
+      };
+      true;
+    })();
+  `;
 
   return (
-    <WebView
-      ref={web}
-      originWhitelist={['*']}
-      source={{ html: INDEX_HTML, baseUrl: 'https://lacoste.local' }}
-      onMessage={onMessage}
-      javaScriptEnabled
-      domStorageEnabled
-      mixedContentMode="never"
-      setSupportMultipleWindows={false}
-      onError={(e) => ToastAndroid.show('Erro ao abrir painel: ' + e.nativeEvent.description, ToastAndroid.LONG)}
-      style={{ flex: 1, backgroundColor: '#050708' }}
-    />
+    <View style={{ flex: 1, backgroundColor: '#000' }}>
+      <WebView
+        ref={web}
+        originWhitelist={['*']}
+        source={{ html: INDEX_HTML }}
+        onMessage={onMessage}
+        injectedJavaScriptBeforeContentLoaded={injected}
+        javaScriptEnabled
+        domStorageEnabled
+        allowFileAccess
+        mixedContentMode="always"
+        style={{ flex: 1, backgroundColor: '#000' }}
+        setSupportMultipleWindows={false}
+      />
+    </View>
   );
 }

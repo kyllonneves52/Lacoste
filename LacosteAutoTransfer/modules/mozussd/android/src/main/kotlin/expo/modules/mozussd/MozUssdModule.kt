@@ -190,7 +190,7 @@ class MozUssdModule : Module() {
     }
 
     AsyncFunction("startStock") { repetitions: Int, targetValue: String, sim: Int ->
-      UssdSession.INSTANCE.startStock(app(), repetitions, targetValue, sim)
+      MozUssdFacade.startStock(app(), repetitions, targetValue, sim)
     }
 
     AsyncFunction("setRequireExpectedText") { _: Boolean ->

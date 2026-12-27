@@ -1,50 +1,88 @@
-name: Build LACOSTE AUTO Android
+name: Build VENDA AUTO Android
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'LacosteAutoTransfer/**'
-      - 'API/src/sms.js'
-      - '.github/workflows/**'
+      - 'app/**'
+      - 'modules/**'
+      - 'src/**'
+      - 'plugins/**'
+      - 'package.json'
+      - 'app.config.js'
+      - '.github/workflows/build-venda-auto.yml'
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Validate API
+        working-directory: api
+        run: |
+          npm install --legacy-peer-deps
+          npm test
+          find . -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Validate bot syntax
+        working-directory: bot
+        run: |
+          npm install --legacy-peer-deps
+          npm run check
+          find src -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Validate MozUssd source
+        run: bash scripts/verify-mozussd-source.sh
+
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: 'temurin'
           java-version: '17'
       - name: Install app dependencies
-        working-directory: LacosteAutoTransfer
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        run: npm install --legacy-peer-deps
       - name: Generate Android project
-        working-directory: LacosteAutoTransfer
         run: npx expo prebuild --platform android --no-install
-      - name: Build APK (retry transient Maven Central 429)
-        working-directory: LacosteAutoTransfer/android
-        shell: bash
+
+      - name: Prove single accessibility service in Manifest
         run: |
-          set -euo pipefail
-          chmod +x gradlew
-          for attempt in 1 2 3 4; do
-            echo "Gradle build attempt ${attempt}/4"
-            if ./gradlew assembleRelease --no-daemon --stacktrace; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 4 ]; then
-              sleep $((attempt * 20))
-            fi
-          done
-          echo "Build failed after retries. Check the first Gradle dependency error above."
-          exit 1
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          test -f "$MANIFEST"
+          echo "=== Accessibility services in Manifest ==="
+          grep -n "BIND_ACCESSIBILITY_SERVICE\|UssdAccessibilityService\|accessibilityservice" "$MANIFEST" || true
+          COUNT=$(grep -c "BIND_ACCESSIBILITY_SERVICE" "$MANIFEST" || true)
+          echo "BIND_ACCESSIBILITY_SERVICE count=$COUNT"
+          if [ "$COUNT" != "1" ]; then
+            echo "FAIL: expected exactly 1 BIND_ACCESSIBILITY_SERVICE, got $COUNT"
+            exit 1
+          fi
+          if grep -q "expo.modules.mozussd.UssdAccessibilityService" "$MANIFEST"; then
+            echo "FAIL: expo.modules.mozussd.UssdAccessibilityService still registered"
+            exit 1
+          fi
+          if ! grep -q "com.lacoste.auto.UssdAccessibilityService" "$MANIFEST"; then
+            echo "FAIL: com.lacoste.auto.UssdAccessibilityService missing"
+            exit 1
+          fi
+          echo "OK: single com.lacoste.auto.UssdAccessibilityService"
+      - name: Upload generated Manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-manifest-generated
+          path: android/app/src/main/AndroidManifest.xml
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: LACOSTE-AUTO-release-apk
-          path: LacosteAutoTransfer/android/app/build/outputs/apk/release/*.apk
+          name: VENDA-AUTO-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

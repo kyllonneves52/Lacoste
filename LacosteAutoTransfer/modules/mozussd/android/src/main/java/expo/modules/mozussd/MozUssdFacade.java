@@ -56,13 +56,15 @@ public final class MozUssdFacade {
   }
 
   public static void boot(Context c) {
+    // UNIÃO: só motor com.lacoste.auto — não inicia LacosteOrderExecutor/ClientesMbAgent/UssdRemoteAgent
     try { callStatic("LacostePushService", "sync", new Class<?>[]{Context.class}, c); } catch (Throwable ignored) {}
-    try { UssdSession.INSTANCE.restoreInterrupted(c); } catch (Throwable ignored) {}
     try {
       Map<String, Object> remote = remoteConfig(c);
-      if (Boolean.TRUE.equals(remote.get("enabled"))) ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
-      call(instance("AutomationService"), "reconcile", new Class<?>[]{Context.class}, c);
+      if (Boolean.TRUE.equals(remote.get("enabled"))) {
+        LegacyOrderBridge.configureAndStart(c.getApplicationContext(), remote);
+      }
     } catch (Throwable ignored) {}
+    // SMS forwarder mantém-se se estiver activo (ponto 7 / 8 SMS continua)
     try {
       Object settings = instance("SmsSettings");
       Boolean enabled = (Boolean) call(settings, "enabled", new Class<?>[]{Context.class}, c);
@@ -76,12 +78,12 @@ public final class MozUssdFacade {
 
   public static Map<String, Object> serviceStatus(Context c) {
     Map<String, Object> out = new HashMap<>();
+    // UNIÃO: estado da acessibilidade canónica com.lacoste.auto
     try {
-      Object acc = instance("UssdAccessibilityService");
-      out.put("accessibilityEnabled", call(acc, "isEnabled", new Class<?>[]{Context.class}, c));
-      Object inst = null;
-      try { inst = acc.getClass().getField("instance").get(acc); } catch (Throwable ignored) {}
-      out.put("accessibilityConnected", inst != null);
+      boolean en = LegacyOrderBridge.isAccessibilityEnabled(c);
+      out.put("accessibilityEnabled", en);
+      out.put("accessibilityConnected", en);
+      out.put("accessibilityService", "com.lacoste.auto.UssdAccessibilityService");
     } catch (Throwable t) {
       out.put("accessibilityEnabled", false);
       out.put("accessibilityConnected", false);
@@ -288,19 +290,13 @@ public final class MozUssdFacade {
 
 
   public static Map<String, Object> startSession(Context c, String code, int sim, String stepsJson, String mode, String jobId, boolean awaitCarrier, boolean requireExpected, String expect) {
-    try {
-      List<UssdStep> steps;
-      try {
-        steps = MozUssdModuleKt.parseSteps(new org.json.JSONArray(stepsJson == null || stepsJson.trim().isEmpty() ? "[]" : stepsJson));
-      } catch (Exception parseError) {
-        throw new IllegalArgumentException("Lista de passos USSD inválida: " + parseError.getMessage(), parseError);
-      }
-      // Direct class reference guarantees UssdSession is linked into the Android module.
-      // Current engine supports the carrier-final flag; expected-text policy remains explicitly disabled.
-      return UssdSession.INSTANCE.start(c, code, sim, steps, mode, jobId, awaitCarrier);
-    } catch (Exception e) {
-      throw new RuntimeException("Falha ao iniciar sessão USSD: " + e.getMessage(), e);
-    }
+    // UNIÃO: UssdSession não executa. Use consultBalance / sendManualTransfer / startStock / MonitorService.
+    Map<String, Object> blocked = new HashMap<>();
+    blocked.put("ok", false);
+    blocked.put("error", "UssdSession desactivado. Motor de execução: com.lacoste.auto.UssdTransferManager / MonitorService.");
+    blocked.put("engine", "blocked");
+    blocked.put("hint", "mode=" + mode + " jobId=" + jobId);
+    return blocked;
   }
 
   public static Object cancelSession() {
@@ -345,8 +341,15 @@ public final class MozUssdFacade {
       String id2 = android.provider.Settings.Secure.getString(c.getApplicationContext().getContentResolver(), "android_id");
       if (id2 != null && id2.trim().length() >= 8) return id2.trim();
     } catch (Throwable ignored) {}
-    // Não inventar um UUID: a associação e o aluguer exigem o Android ID
-    // real (Settings.Secure.ANDROID_ID), igual ao apresentado pelo Android.
+    try {
+      // Fallback estável por instalação (não muda entre aberturas da mesma instalação)
+      android.content.SharedPreferences p = appPrefs(c);
+      String cached = p.getString("cached_android_id", "");
+      if (cached != null && cached.trim().length() >= 8) return cached.trim();
+      String gen = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+      p.edit().putString("cached_android_id", gen).apply();
+      return gen;
+    } catch (Throwable ignored) {}
     return "";
   }
 
@@ -445,7 +448,7 @@ public final class MozUssdFacade {
   public static boolean startBackgroundMonitor(Context c) {
     appPrefs(c).edit().putBoolean("background_enabled", true).apply();
     boolean ok = false;
-    // 1) Motor exemplo (MonitorService + UssdTransferManager) — fluxo do interrogatório
+    // UNIÃO: apenas motor com.lacoste.auto (MonitorService)
     try {
       java.util.Map<String, Object> cfg = remoteConfig(c);
       if (cfg == null) cfg = new java.util.HashMap<>();
@@ -457,33 +460,22 @@ public final class MozUssdFacade {
       if (!cfg.containsKey("deviceId") || String.valueOf(cfg.get("deviceId")).isEmpty())
         cfg.put("deviceId", rp.getString("deviceId", ""));
       boolean started = LegacyOrderBridge.configureAndStart(c.getApplicationContext(), cfg);
-      ok = started || ok;
+      ok = started;
       try { com.lacoste.auto.ApiClient.sincronizarFcmAgora(c.getApplicationContext()); } catch (Throwable ignored) {}
     } catch (Throwable t) {
       android.util.Log.w("MozUssdFacade", "startBackgroundMonitor bridge: " + t.getMessage());
     }
-    // 2) Agente Lacoste (pull) em paralelo como fallback
-    try {
-      ClientesMbAgent.INSTANCE.resume(c.getApplicationContext());
-      Object service = instance("AutomationService");
-      call(service, "reconcile", new Class<?>[]{Context.class}, c.getApplicationContext());
-      ok = true;
-    } catch (Throwable t) {
-      android.util.Log.w("MozUssdFacade", "startBackgroundMonitor agent: " + t.getMessage());
-    }
+    // NÃO iniciar ClientesMbAgent / AutomationService / LacosteOrderExecutor
     return ok;
   }
 
   public static boolean stopBackgroundMonitor(Context c) {
     appPrefs(c).edit().putBoolean("background_enabled", false).apply();
     try { LegacyOrderBridge.stop(c.getApplicationContext()); } catch (Throwable ignored) {}
-    try {
-      ClientesMbAgent.INSTANCE.pause(c.getApplicationContext());
-      UssdRemoteAgent.INSTANCE.detach("ui-stop");
-      Object service = instance("AutomationService");
-      call(service, "reconcile", new Class<?>[]{Context.class}, c.getApplicationContext());
-      return true;
-    } catch (Throwable t) { return false; }
+    // Para agentes legados se ainda existirem (não os inicia)
+    try { ClientesMbAgent.INSTANCE.pause(c.getApplicationContext()); } catch (Throwable ignored) {}
+    try { UssdRemoteAgent.INSTANCE.detach("ui-stop"); } catch (Throwable ignored) {}
+    return true;
   }
 
   public static List<Map<String, Object>> ussdHistory(Context c) {
@@ -497,46 +489,190 @@ public final class MozUssdFacade {
     } catch (Throwable t) { return false; }
   }
 
+    /** UNIÃO: saldo via UssdTransferManager (motor com.lacoste.auto), NÃO UssdSession. */
   public static Map<String, Object> consultBalance(Context c, int sim) {
+    ensureDailyCounters(c);
     if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
-    List<UssdStep> steps = new ArrayList<>();
-    steps.add(new UssdStep("7", null));
-    steps.add(new UssdStep("2", null));
-    Map<String, Object> result = UssdSession.INSTANCE.start(c, "*162#", sim - 1, steps, "BALANCE", "manual-balance-" + System.currentTimeMillis(), false);
-    return result;
+    final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+    final Map<String, Object> out = new HashMap<>();
+    out.put("ok", false);
+    out.put("engine", "UssdTransferManager");
+    try {
+      com.lacoste.auto.Prefs.setSimAtivo(c, sim);
+    } catch (Throwable ignored) {}
+    com.lacoste.auto.UssdTransferManager.consultarSaldo(c, sim, new com.lacoste.auto.UssdTransferManager.SaldoCallback() {
+      @Override public void onErro(int s, String mensagem) {
+        out.put("ok", false);
+        out.put("sim", s);
+        out.put("error", mensagem == null ? "erro" : mensagem);
+        latch.countDown();
+      }
+      @Override public void onSaldoLido(int s, int saldoMB) {
+        out.put("ok", true);
+        out.put("sim", s);
+        out.put("balanceMb", saldoMB);
+        out.put("saldoMB", saldoMB);
+        latch.countDown();
+      }
+    });
+    try {
+      if (!latch.await(120, java.util.concurrent.TimeUnit.SECONDS)) {
+        out.put("ok", false);
+        out.put("error", "Timeout a consultar saldo (motor antigo).");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      out.put("ok", false);
+      out.put("error", "Interrompido");
+    }
+    return out;
   }
 
+  /** UNIÃO: transferência MB via UssdTransferManager. */
   public static Map<String, Object> sendManualTransfer(Context c, int mb, String number, int sim) {
     ensureDailyCounters(c);
     if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
-    String n = number == null ? "" : number.replaceAll("\\D", "");
+    String n = number == null ? "" : number.replaceAll("\D", "");
     if (n.isEmpty()) n = appPrefs(c).getString("fixed_sim" + sim, "");
-    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
+    if (!n.matches("^(84|85)\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
     if (mb < 100 || mb > 10240) throw new IllegalArgumentException("Quantidade deve estar entre 100 e 10240 MB.");
     if (appPrefs(c).getInt("used_sim" + sim, 0) >= 10) throw new IllegalStateException("Limite diário de 10 transferências atingido no SIM " + sim + ".");
-    UssdSession.INSTANCE.releaseStale(120000L);
-    if (UssdSession.INSTANCE.active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
-    List<UssdStep> steps = new ArrayList<>();
-    steps.add(new UssdStep("7", null));
-    steps.add(new UssdStep("2", null));
-    steps.add(new UssdStep(String.valueOf(mb), null));
-    steps.add(new UssdStep(n, null));
-    return UssdSession.INSTANCE.start(c, "*162#", sim - 1, steps, "TRANSFER", "manual-transfer-" + System.currentTimeMillis(), true);
+    try { com.lacoste.auto.Prefs.setSimAtivo(c, sim); } catch (Throwable ignored) {}
+    final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+    final Map<String, Object> out = new HashMap<>();
+    out.put("ok", false);
+    out.put("engine", "UssdTransferManager");
+    out.put("mb", mb);
+    out.put("number", n);
+    out.put("sim", sim);
+    com.lacoste.auto.UssdTransferManager.transferir(c, mb, n, new com.lacoste.auto.UssdTransferManager.ResultadoCallback() {
+      @Override public void onErro(String mensagem) {
+        out.put("ok", false);
+        out.put("error", mensagem == null ? "erro" : mensagem);
+        latch.countDown();
+      }
+      @Override public void onFalhaSaldoInsuficiente(String detalhes) {
+        out.put("ok", false);
+        out.put("error", "Saldo insuficiente: " + (detalhes == null ? "" : detalhes));
+        latch.countDown();
+      }
+      @Override public void onSucesso(int s, int saldoRestanteMB) {
+        out.put("ok", true);
+        out.put("sim", s);
+        out.put("saldoRestanteMB", saldoRestanteMB);
+        try { appPrefs(c).edit().putInt("used_sim" + sim, appPrefs(c).getInt("used_sim" + sim, 0) + 1).apply(); } catch (Throwable ignored) {}
+        latch.countDown();
+      }
+    });
+    try {
+      if (!latch.await(180, java.util.concurrent.TimeUnit.SECONDS)) {
+        out.put("ok", false);
+        out.put("error", "Timeout na transferência (motor antigo).");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      out.put("ok", false);
+      out.put("error", "Interrompido");
+    }
+    return out;
   }
 
-
-  /** Crédito Vodacom: fluxo de menu do layout de referência (*111# -> 11 -> 4 -> valor número). */
+  /** UNIÃO: crédito via UssdTransferManager.transferirCredito. */
   public static Map<String, Object> sendCreditTransfer(Context c, String valueMt, String number, int sim) {
     if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
-    String n = number == null ? "" : number.replaceAll("\\D", "");
-    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
+    String n = number == null ? "" : number.replaceAll("\D", "");
+    if (!n.matches("^(84|85)\d{7}$")) throw new IllegalArgumentException("Número inválido: use 9 dígitos começando por 84 ou 85.");
     String value = valueMt == null ? "" : valueMt.trim().replace(',', '.');
     double amount;
     try { amount = Double.parseDouble(value); } catch (Exception e) { throw new IllegalArgumentException("Valor de crédito inválido."); }
     if (!Double.isFinite(amount) || amount <= 0) throw new IllegalArgumentException("O valor de crédito deve ser maior que zero.");
-    if (UssdSession.INSTANCE.active()) throw new IllegalStateException("Já existe uma sessão USSD em execução. Aguarde terminar.");
-    return UssdSession.INSTANCE.startCreditTransfer(c, value, n, sim);
+    try { com.lacoste.auto.Prefs.setSimAtivo(c, sim); } catch (Throwable ignored) {}
+    final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+    final Map<String, Object> out = new HashMap<>();
+    out.put("ok", false);
+    out.put("engine", "UssdTransferManager");
+    // transferirCredito(Context, double/valor, numero, callback) — assinatura do motor antigo
+    try {
+      com.lacoste.auto.UssdTransferManager.transferirCredito(c, value, n, new com.lacoste.auto.UssdTransferManager.ResultadoCreditoCallback() {
+        @Override public void onErro(String mensagem) {
+          out.put("ok", false);
+          out.put("error", mensagem == null ? "erro" : mensagem);
+          latch.countDown();
+        }
+        @Override public void onSucesso(int s) {
+          out.put("ok", true);
+          out.put("sim", s);
+          latch.countDown();
+        }
+      });
+    } catch (Throwable t) {
+      // fallback assinatura com double
+      try {
+        java.lang.reflect.Method m = com.lacoste.auto.UssdTransferManager.class.getMethod(
+          "transferirCredito", Context.class, double.class, String.class, com.lacoste.auto.UssdTransferManager.ResultadoCreditoCallback.class);
+        m.invoke(null, c, amount, n, new com.lacoste.auto.UssdTransferManager.ResultadoCreditoCallback() {
+          @Override public void onErro(String mensagem) {
+            out.put("ok", false); out.put("error", mensagem); latch.countDown();
+          }
+          @Override public void onSucesso(int s) {
+            out.put("ok", true); out.put("sim", s); latch.countDown();
+          }
+        });
+      } catch (Throwable t2) {
+        out.put("ok", false);
+        out.put("error", "transferirCredito: " + t.getMessage());
+        latch.countDown();
+      }
+    }
+    try {
+      if (!latch.await(180, java.util.concurrent.TimeUnit.SECONDS)) {
+        out.put("ok", false);
+        out.put("error", "Timeout crédito (motor antigo).");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      out.put("ok", false);
+      out.put("error", "Interrompido");
+    }
+    return out;
   }
 
+  /**
+   * Stock com repetições — motor antigo: N transferências sequenciais via UssdTransferManager.
+   * targetValue = MB por envio; número = fixed_sim ou último número.
+   */
+  public static Map<String, Object> startStock(Context c, int repetitions, String targetValue, int sim) {
+    if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
+    int reps = Math.max(1, Math.min(20, repetitions));
+    int mb;
+    try { mb = Integer.parseInt(String.valueOf(targetValue).replaceAll("\D", "")); }
+    catch (Exception e) { throw new IllegalArgumentException("Valor MB de stock inválido."); }
+    if (mb < 100) throw new IllegalArgumentException("Stock: mínimo 100 MB por envio.");
+    String n = appPrefs(c).getString("fixed_sim" + sim, "");
+    if (!n.matches("^(84|85)\d{7}$")) throw new IllegalArgumentException("Define o número fixo do SIM " + sim + " antes do stock.");
+    Map<String, Object> out = new HashMap<>();
+    out.put("engine", "UssdTransferManager");
+    out.put("repetitions", reps);
+    out.put("mb", mb);
+    int okCount = 0;
+    java.util.List<String> errors = new ArrayList<>();
+    for (int i = 0; i < reps; i++) {
+      Map<String, Object> one = sendManualTransfer(c, mb, n, sim);
+      if (Boolean.TRUE.equals(one.get("ok"))) okCount++;
+      else errors.add(String.valueOf(one.get("error")));
+    }
+    out.put("ok", okCount == reps);
+    out.put("successCount", okCount);
+    out.put("errors", errors);
+    return out;
+  }
+
+  /** Bloqueia arranque de sessão do motor novo — interface deve usar consultBalance/sendManualTransfer/startStock. */
+  public static Map<String, Object> startSessionBlocked(Context c) {
+    Map<String, Object> out = new HashMap<>();
+    out.put("ok", false);
+    out.put("error", "UssdSession desactivado. Use o motor com.lacoste.auto (consultBalance/sendManualTransfer/startStock).");
+    return out;
+  }
 
 }

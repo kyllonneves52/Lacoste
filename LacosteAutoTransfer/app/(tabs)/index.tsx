@@ -88,143 +88,132 @@ export default function Painel() {
     }
   }
 
-  async function consultarSaldo() {
+  async function consultarSaldo(simSlot: number = 1) {
     if (!Native?.consultBalance) {
       Alert.alert('Saldo', 'Função consultBalance não disponível neste build.');
       return;
     }
     setConsultando(true);
-    setSaldoInfo({ estado: 'A consultar…', hora: new Date().toLocaleString('pt-PT') });
+    setSaldoInfo({ estado: 'A consultar…', sim: simSlot, hora: new Date().toLocaleString('pt-PT') });
     try {
-      // Tenta SIM 1; se o nativo suportar escolha, o utilizador pode repetir
-      const r = await Native.consultBalance(1);
+      const r = await Native.consultBalance(simSlot);
       const mb = r?.mb ?? r?.balanceMb ?? r?.saldoMb ?? r?.balance;
       const mt = r?.mt ?? r?.balanceMt ?? r?.saldoMt ?? r?.credit;
-      const estado = r?.error ? ('erro: ' + r.error) : (r?.state === 'RUNNING' ? 'a consultar' : 'sucesso');
+      const estado = r?.error ? ('erro: ' + r.error) : (r?.state === 'RUNNING' ? 'a consultar' : 'ok');
       setSaldoInfo({
         estado,
-        sim: 1,
+        sim: simSlot,
         mb: mb != null ? String(mb) : undefined,
         mt: mt != null ? String(mt) : undefined,
         hora: new Date().toLocaleString('pt-PT'),
       });
     } catch (e: any) {
-      setSaldoInfo({ estado: 'erro: ' + (e.message || String(e)), hora: new Date().toLocaleString('pt-PT') });
+      setSaldoInfo({ estado: 'erro: ' + (e.message || String(e)), sim: simSlot, hora: new Date().toLocaleString('pt-PT') });
     } finally {
       setConsultando(false);
     }
   }
 
-  return (
+return (
     <View style={s.root}>
       <Header />
-      <Text style={s.title}>Painel</Text>
-      {expiraInfo ? (
-        <Text style={{ color: '#81c784', paddingHorizontal: 16, marginBottom: 8, fontSize: 13 }}>
-          ⏱ {expiraInfo}
-        </Text>
-      ) : null}
       <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
+        <Text style={s.title}>Painel</Text>
+        {expiraInfo ? (
+          <View style={s.banner}>
+            <Text style={s.bannerT}>⏱ {expiraInfo}</Text>
+          </View>
+        ) : null}
+
+        <Text style={s.section}>RESUMO DO DIA</Text>
         <View style={s.stats}>
           <View style={s.stat}><Text style={s.statNum}>0</Text><Text style={s.statLbl}>Vendas hoje</Text></View>
-          <View style={s.stat}><Text style={s.statNum}>0</Text><Text style={s.statLbl}>SMS enviados</Text></View>
-          <View style={s.stat}><Text style={s.statNum}>—</Text><Text style={s.statLbl}>Saldo SIM</Text></View>
-          <View style={s.stat}><Text style={[s.statNum, { color: '#4caf50' }]}>Online</Text><Text style={s.statLbl}>Estado</Text></View>
+          <View style={s.stat}><Text style={s.statNum}>0</Text><Text style={s.statLbl}>MB enviados</Text></View>
+          <View style={s.stat}><Text style={s.statNum}>0 MT</Text><Text style={s.statLbl}>Lucro</Text></View>
         </View>
 
+        <Text style={s.section}>SALDO SIM</Text>
         <View style={s.card}>
-          <Text style={s.cardTitle}>Saldo</Text>
-          <Pressable style={s.btn} onPress={consultarSaldo} disabled={consultando}>
-            <Text style={s.btnT}>{consultando ? 'A CONSULTAR…' : '📊 CONSULTAR SALDO'}</Text>
-          </Pressable>
-          {saldoInfo && (
-            <View style={{ marginTop: 12, gap: 6 }}>
-              <Text style={s.sub}>Estado: {saldoInfo.estado}</Text>
-              {saldoInfo.sim != null && <Text style={s.sub}>SIM usado: SIM {saldoInfo.sim}</Text>}
-              {saldoInfo.mb != null && <Text style={s.sub}>Saldo MB: {saldoInfo.mb} MB</Text>}
-              {saldoInfo.mt != null && <Text style={s.sub}>Saldo MT: {saldoInfo.mt} MT</Text>}
-              {saldoInfo.hora && <Text style={s.sub}>Hora: {saldoInfo.hora}</Text>}
+          <Text style={s.cardTitle}>Consultar saldo (USSD real)</Text>
+          <View style={s.rowBtns}>
+            <Pressable style={[s.btn, s.btnHalf]} onPress={() => consultarSaldo(1)} disabled={consultando}>
+              <Text style={s.btnT}>{consultando ? '…' : 'SIM 1'}</Text>
+            </Pressable>
+            <Pressable style={[s.btn, s.btnHalf]} onPress={() => consultarSaldo(2)} disabled={consultando}>
+              <Text style={s.btnT}>{consultando ? '…' : 'SIM 2'}</Text>
+            </Pressable>
+          </View>
+          {saldoInfo ? (
+            <View style={s.saldoBox}>
+              <Text style={s.saldoT}>
+                {saldoInfo.estado === 'ok'
+                  ? `SIM ${saldoInfo.sim}: ${saldoInfo.mb || '—'} MB · ${saldoInfo.mt || '—'} MT`
+                  : `SIM ${saldoInfo.sim}: ${saldoInfo.estado}`}
+              </Text>
+              {saldoInfo.hora ? <Text style={s.muted}>{saldoInfo.hora}</Text> : null}
             </View>
-          )}
-          <Text style={[s.sub, { marginTop: 8 }]}>Se tiver 2 SIMs, use Operações para escolher SIM 1 ou 2.</Text>
+          ) : null}
         </View>
 
+        <Text style={s.section}>ATALHOS</Text>
+        <View style={s.rowBtns}>
+          <Pressable style={[s.btn, s.btnHalf]} onPress={() => router.push('/(tabs)/operacoes')}>
+            <Text style={s.btnT}>⇄ Operações</Text>
+          </Pressable>
+          <Pressable style={[s.btn, s.btnHalf]} onPress={() => router.push('/(tabs)/config')}>
+            <Text style={s.btnT}>⚙ Config</Text>
+          </Pressable>
+        </View>
+        <View style={s.rowBtns}>
+          <Pressable style={[s.btn, s.btnHalf]} onPress={() => router.push('/(tabs)/precos')}>
+            <Text style={s.btnT}>🏷 Preços</Text>
+          </Pressable>
+          <Pressable style={[s.btn, s.btnHalf]} onPress={() => router.push('/(tabs)/logs')}>
+            <Text style={s.btnT}>≋ Logs</Text>
+          </Pressable>
+        </View>
+
+        <Text style={s.section}>AUTO-ENVIO ANTES DE EXPIRAR</Text>
         <View style={s.card}>
-          <Text style={s.cardTitle}>Conta / Dispositivo</Text>
-          <Text style={s.sub}>ID Android deste aparelho. Envie ao gestor para associação.</Text>
-          <View style={s.row}><Text style={s.rowL}>ID</Text><Text style={s.rowV} selectable>{deviceId || '…'}</Text></View>
+          <Text style={s.sub}>Envia o restante de MB automaticamente X minutos antes da hora configurada (motor antigo).</Text>
+          <Text style={s.label}>Hora limite (HH:MM)</Text>
+          <TextInput style={s.input} value={expirationHour} onChangeText={setExpirationHour} placeholder="17:00" placeholderTextColor="#555" />
+          <Text style={s.label}>Número destino</Text>
+          <TextInput style={s.input} value={expirationDest} onChangeText={setExpirationDest} placeholder="84xxxxxxx" placeholderTextColor="#555" keyboardType="phone-pad" />
+          <Pressable style={[s.btn, autoSend && s.btnOn]} onPress={async () => {
+            const next = !autoSend;
+            setAutoSend(next);
+            try {
+              if (Native?.setAutoSendConfig) await Native.setAutoSendConfig({ enabled: next, hour: expirationHour, destination: expirationDest });
+              else if (Native?.setPreference) await Native.setPreference('auto_send', JSON.stringify({ enabled: next, hour: expirationHour, destination: expirationDest }));
+              Alert.alert(next ? 'Auto-envio ativo' : 'Auto-envio desligado', next ? `Antes de ${expirationHour} → ${expirationDest || '—'}` : '');
+            } catch (e: any) {
+              Alert.alert('Erro', e?.message || String(e));
+            }
+          }}>
+            <Text style={s.btnT}>{autoSend ? '● AUTO-ENVIO ATIVO' : '○ ATIVAR AUTO-ENVIO'}</Text>
+          </Pressable>
+        </View>
+
+        <Text style={s.section}>DISPOSITIVO</Text>
+        <View style={s.card}>
+          <View style={s.row}><Text style={s.rowL}>Android ID</Text><Text style={s.rowV} numberOfLines={1}>{deviceId || '—'}</Text></View>
           <View style={s.div} />
-          <View style={s.row}><Text style={s.rowL}>Serviço</Text><Text style={s.rowV}>{status ? 'Ligado' : 'A verificar…'}</Text></View>
-          <Pressable style={s.btn} onPress={() => router.push('/(tabs)/config')}><Text style={s.btnT}>ABRIR CONFIGURAÇÕES</Text></Pressable>
+          <View style={s.row}><Text style={s.rowL}>Serviço</Text><Text style={[s.rowV, status?.running ? s.good : s.warn]}>{status?.running ? 'Ativo' : 'Parado'}</Text></View>
         </View>
 
+        <Text style={s.section}>NOVIDADES</Text>
         <View style={s.card}>
-          <Text style={s.cardTitle}>Atalhos</Text>
-          <Pressable style={s.listItem} onPress={() => router.push('/(tabs)/operacoes')}>
-            <Text style={s.listIcon}>⇄</Text>
-            <View style={{ flex: 1 }}><Text style={s.listT}>Operações USSD</Text><Text style={s.listS}>Permissões e testes</Text></View>
-            <Text style={s.arrow}>›</Text>
+          <Pressable style={s.btn} onPress={() => setShowNovidades(!showNovidades)}>
+            <Text style={s.btnT}>{showNovidades ? 'Ocultar' : 'Ver novidades'} ({novidades.length})</Text>
           </Pressable>
-          <Pressable style={s.listItem} onPress={() => router.push('/sms')}>
-            <Text style={s.listIcon}>💬</Text>
-            <View style={{ flex: 1 }}><Text style={s.listT}>SMS nativo</Text><Text style={s.listS}>Fila e encaminhamento</Text></View>
-            <Text style={s.arrow}>›</Text>
-          </Pressable>
-          <Pressable style={s.listItem} onPress={() => router.push('/automation')}>
-            <Text style={s.listIcon}>⚙️</Text>
-            <View style={{ flex: 1 }}><Text style={s.listT}>Automação remota</Text><Text style={s.listS}>Agente USSD + API</Text></View>
-            <Text style={s.arrow}>›</Text>
-          </Pressable>
-        </View>
-
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Atividade recente</Text>
-          <View style={s.empty}><Text style={s.emptyBig}>📋</Text><Text style={s.emptyT}>Sem atividade recente.</Text></View>
-        </View>
-
-        <View style={s.card}>
-          <Pressable onPress={() => setShowNovidades(!showNovidades)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={s.cardTitle}>🔔 Novidades {novidades.length ? `(${novidades.length})` : ''}</Text>
-            <Text style={{ color: '#e53935' }}>{showNovidades ? '▲' : '▼'}</Text>
-          </Pressable>
-          {showNovidades && (
-            novidades.length === 0
-              ? <Text style={s.sub}>Sem novidades.</Text>
-              : novidades.slice(0, 10).map((n) => (
-                <View key={n.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#222' }}>
-                  <Text style={{ color: '#fff', fontSize: 13 }}>{n.message}</Text>
-                  <Text style={{ color: '#666', fontSize: 11, marginTop: 4 }}>{n.created_at ? new Date(n.created_at).toLocaleString('pt-PT') : n.id}</Text>
-                </View>
-              ))
-          )}
-        </View>
-
-        <View style={s.card}>
-          <Text style={s.cardTitle}>Expiração da internet (MB)</Text>
-          <Text style={s.sub}>Hora em que os MB acabam. 20 min antes: avisos de saldo. 3 min antes: auto-envio (deixa 10 MB) se estiver ligado.</Text>
-          <Text style={s.sub}>Hora (HH:MM)</Text>
-          <TextInput
-            style={{ backgroundColor: '#0d0d0d', borderWidth: 1, borderColor: '#2a2a2a', borderRadius: 10, padding: 12, color: '#fff', marginBottom: 8 }}
-            value={expirationHour}
-            onChangeText={setExpirationHour}
-            placeholder="17:00"
-            placeholderTextColor="#555"
-          />
-          <Text style={s.sub}>Número destino auto-envio</Text>
-          <TextInput
-            style={{ backgroundColor: '#0d0d0d', borderWidth: 1, borderColor: '#2a2a2a', borderRadius: 10, padding: 12, color: '#fff', marginBottom: 8 }}
-            value={expirationDest}
-            onChangeText={setExpirationDest}
-            keyboardType="phone-pad"
-            placeholder="84xxxxxxx"
-            placeholderTextColor="#555"
-          />
-          <Pressable style={s.btn} onPress={() => setAutoSend(!autoSend)}>
-            <Text style={s.btnT}>Auto-envio: {autoSend ? 'LIGADO' : 'DESLIGADO'}</Text>
-          </Pressable>
-          <Pressable style={s.btn} onPress={salvarExpiracao}>
-            <Text style={s.btnT}>GUARDAR EXPIRAÇÃO</Text>
-          </Pressable>
+          {showNovidades && novidades.map((n) => (
+            <View key={n.id} style={s.novItem}>
+              <Text style={s.sub}>{n.message}</Text>
+              {n.created_at ? <Text style={s.muted}>{n.created_at}</Text> : null}
+            </View>
+          ))}
+          {showNovidades && !novidades.length ? <Text style={s.muted}>Sem novidades.</Text> : null}
         </View>
       </ScrollView>
     </View>
@@ -233,27 +222,33 @@ export default function Painel() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
-  title: { color: '#fff', fontSize: 26, fontWeight: '800', paddingHorizontal: 16, paddingBottom: 10 },
-  content: { paddingHorizontal: 16, paddingBottom: 30, gap: 12 },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  stat: { width: '47%', backgroundColor: '#111', borderWidth: 1, borderColor: '#222', borderRadius: 12, padding: 14, alignItems: 'center' },
-  statNum: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  statLbl: { color: '#888', fontSize: 11, marginTop: 4 },
-  card: { backgroundColor: '#111', borderWidth: 1, borderColor: '#222', borderRadius: 16, padding: 16 },
-  cardTitle: { color: '#fff', fontSize: 16, fontWeight: '700', marginBottom: 8 },
-  sub: { color: '#999', fontSize: 13, lineHeight: 19, marginBottom: 10 },
+  content: { paddingHorizontal: 16, paddingBottom: 40 },
+  title: { color: '#fff', fontSize: 26, fontWeight: '800', marginBottom: 8 },
+  section: { color: '#888', fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginTop: 18, marginBottom: 8 },
+  banner: { backgroundColor: '#0d1f12', borderWidth: 1, borderColor: '#1b5e20', borderRadius: 12, padding: 12, marginBottom: 8 },
+  bannerT: { color: '#81c784', fontSize: 13 },
+  stats: { flexDirection: 'row', gap: 8 },
+  stat: { flex: 1, backgroundColor: '#111', borderWidth: 1, borderColor: '#222', borderRadius: 14, padding: 12, alignItems: 'center' },
+  statNum: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  statLbl: { color: '#888', fontSize: 11, marginTop: 4, textAlign: 'center' },
+  card: { backgroundColor: '#111', borderWidth: 1, borderColor: '#222', borderRadius: 16, padding: 14, marginBottom: 4 },
+  cardTitle: { color: '#fff', fontSize: 15, fontWeight: '700', marginBottom: 10 },
+  sub: { color: '#999', fontSize: 13, lineHeight: 19, marginBottom: 8 },
+  muted: { color: '#666', fontSize: 12, marginTop: 4 },
+  label: { color: '#999', fontSize: 12, fontWeight: '600', marginTop: 8, marginBottom: 5 },
+  input: { backgroundColor: '#0d0d0d', borderWidth: 1, borderColor: '#2a2a2a', borderRadius: 10, padding: 12, color: '#fff', fontSize: 14 },
+  rowBtns: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  btn: { backgroundColor: '#1f1f1f', borderWidth: 1, borderColor: '#333', borderRadius: 12, padding: 13, alignItems: 'center' },
+  btnHalf: { flex: 1 },
+  btnOn: { borderColor: '#e53935', backgroundColor: '#1a1010' },
+  btnT: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  saldoBox: { marginTop: 10, padding: 10, backgroundColor: '#0a0a0a', borderRadius: 10 },
+  saldoT: { color: '#4caf50', fontSize: 14, fontWeight: '600' },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10 },
   rowL: { color: '#ccc', fontSize: 14 },
-  rowV: { color: '#888', fontSize: 13, maxWidth: '60%' },
+  rowV: { color: '#888', fontSize: 13, maxWidth: '55%', textAlign: 'right' },
+  good: { color: '#4caf50' },
+  warn: { color: '#ff9800' },
   div: { height: 1, backgroundColor: '#222' },
-  btn: { marginTop: 12, backgroundColor: '#1f1f1f', borderWidth: 1, borderColor: '#333', borderRadius: 12, padding: 13, alignItems: 'center' },
-  btnT: { color: '#fff', fontWeight: '700', fontSize: 13 },
-  listItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#222' },
-  listIcon: { fontSize: 18, width: 28, textAlign: 'center' },
-  listT: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  listS: { color: '#888', fontSize: 12, marginTop: 2 },
-  arrow: { color: '#666', fontSize: 18 },
-  empty: { alignItems: 'center', paddingVertical: 28 },
-  emptyBig: { fontSize: 36, marginBottom: 8 },
-  emptyT: { color: '#888', fontSize: 13 },
+  novItem: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#222' },
 });

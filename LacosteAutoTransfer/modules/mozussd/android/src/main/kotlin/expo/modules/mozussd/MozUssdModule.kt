@@ -196,5 +196,30 @@ class MozUssdModule : Module() {
     AsyncFunction("setRequireExpectedText") { _: Boolean ->
       false
     }
+
+    AsyncFunction("requestPhonePermission") {
+      MozUssdFacade.openAppSettings(app())
+      true
+    }
+
+    AsyncFunction("requestSmsPermissions") {
+      MozUssdFacade.openAppSettings(app())
+      true
+    }
+
+    AsyncFunction("requestNotificationPermission") {
+      MozUssdFacade.openAppSettings(app())
+      true
+    }
+
+    AsyncFunction("registerSmsDevice") {
+      // Registo SMS via API é feito no bridge JS; aqui devolve estado local
+      mapOf("ok" to true, "message" to "Use API registerSmsDevice no bridge")
+    }
+
+    AsyncFunction("searchReceiptById") { id: String ->
+      mapOf("receipt" to mapOf("id" to id, "status" to "local_only"), "message" to "Pesquisa completa via API no bridge")
+    }
+
   }
 }

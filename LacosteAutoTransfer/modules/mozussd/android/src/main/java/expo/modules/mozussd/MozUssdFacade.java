@@ -310,6 +310,18 @@ public final class MozUssdFacade {
     c.startActivity(i);
   }
 
+  public static void openAppSettings(Context c) {
+    try {
+      Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+      i.setData(android.net.Uri.parse("package:" + c.getPackageName()));
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      c.startActivity(i);
+    } catch (Throwable t) {
+      openAccessibilitySettings(c);
+    }
+  }
+
+
   public static Map<String, Object> diagnostics(Context c) {
     Map<String, Object> out = new HashMap<>();
     out.put("service", "MozUssd");

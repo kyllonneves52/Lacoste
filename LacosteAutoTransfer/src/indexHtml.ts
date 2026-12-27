@@ -581,7 +581,42 @@ async function sincronizarFcmLayout(){try{const r=await chamarNativo('syncFcm');
 async function processarFilaSmsLayout(){try{await chamarNativo('kickSmsQueue');alert('Fila SMS processada.')}catch(e){alert(e.message)}}
 async function limparSmsLayout(){if(!confirm('Limpar histórico SMS concluído?'))return;try{await chamarNativo('clearSmsHistory');alert('Histórico SMS limpo.')}catch(e){alert(e.message)}}
 function opsTab(id){['manual','estado','consulta','sms'].forEach(x=>{let e=document.getElementById('ot-'+x);if(e)e.style.display=x===id?'block':'none'});document.querySelectorAll('#opsTabs button').forEach(b=>b.classList.toggle('on',b.dataset.ot===id))}
-function chamarNativo(nome,...args){return new Promise((resolve,reject)=>{try{let b=window.LacosteNative||window.Android||window.LacosteAuto;if(!b||typeof b[nome]!=='function')throw Error('Método nativo '+nome+' não disponível no APK.');let r=b[nome](...args);if(r&&r.then)r.then(resolve,reject);else resolve(r)}catch(e){reject(e)}})}
+function chamarNativo(nome){
+  var args=Array.prototype.slice.call(arguments,1);
+  // Bridge React Native WebView (app/index.tsx). NÃO usar window.LacosteNative inexistente.
+  if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
+    return new Promise(function(resolve,reject){
+      if(!window.__lacostePending) window.__lacostePending={};
+      if(!window.__lacosteSeq) window.__lacosteSeq=0;
+      var id='h'+(++window.__lacosteSeq);
+      window.__lacostePending[id]={resolve:resolve,reject:reject};
+      window.__nativeResponse=function(rid,ok,value){
+        var p=window.__lacostePending[rid];
+        if(!p)return;
+        delete window.__lacostePending[rid];
+        if(ok)p.resolve(value); else p.reject(new Error((value&&value.message)||'Erro nativo'));
+      };
+      try{
+        window.ReactNativeWebView.postMessage(JSON.stringify({id:id,method:nome,args:args}));
+      }catch(e){delete window.__lacostePending[id];reject(e);}
+    });
+  }
+  // Fallback interfaces nativas antigas (se existirem no APK)
+  try{
+    var b=window.LacosteNative||window.Android||window.LacosteAuto;
+    if(b&&typeof b[nome]==='function'){
+      var r=b[nome].apply(b,args);
+      if(r&&typeof r.then==='function')return r;
+      return Promise.resolve(r);
+    }
+  }catch(e){}
+  return Promise.reject(new Error('Método nativo '+nome+' não disponível no APK (bridge WebView inativo).'));
+}
+window.chamarNativo=chamarNativo;
+// Proxy para código que ainda faz LacosteNative.xxx(...)
+window.LacosteNative=window.LacosteNative||new Proxy({},{get:function(_,prop){return function(){return chamarNativo.apply(null,[prop].concat([].slice.call(arguments)));};}});
+window.LacosteAuto=window.LacosteNative;
+
 async function copiarTexto(t){try{await chamarNativo('copyText',String(t))}catch(e){if(navigator.clipboard)await navigator.clipboard.writeText(String(t));else alert(e.message)}}
 async function obterAndroidIdAtual(){const id=await chamarNativo('getAndroidId');const valor=String(id||'').trim();if(!valor)throw Error('O Android ID ainda não está disponível.');['dashboardAndroidId','pairAndroidId','lockAndroidId'].forEach(k=>{const el=document.getElementById(k);if(el)el.textContent=valor});return valor}
 async function copiarAndroidId(){try{const id=await obterAndroidIdAtual();await copiarTexto(id);alert('Android ID copiado.')}catch(e){alert(e.message)}}

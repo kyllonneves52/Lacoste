@@ -126,12 +126,22 @@ export default function AppHome() {
       case 'startStock':
         return N().startStock?.(Number(args[0] || 1), String(args[1] || ''), Number(args[2] || 1));
       case 'getStatus':
-      case 'getServiceStatus':
-        return N().getStatus?.() ?? N().getServiceStatus?.() ?? {};
-      case 'getPermissionStatus':
-        return N().getPermissionStatus?.() ?? {};
-      case 'getDiagnostics':
-        return N().getDiagnostics?.() ?? {};
+      case 'getServiceStatus': {
+        const n = N();
+        if (typeof n.getStatus === 'function') return await n.getStatus();
+        if (typeof n.getServiceStatus === 'function') return await n.getServiceStatus();
+        return { ok: true, engine: 'UssdTransferManager', message: 'status mínimo' };
+      }
+      case 'getPermissionStatus': {
+        const n = N();
+        if (typeof n.getPermissionStatus === 'function') return await n.getPermissionStatus();
+        return { phone: false, sms: false, accessibility: false, notifications: false, batteryExempt: false, background: false };
+      }
+      case 'getDiagnostics': {
+        const n = N();
+        if (typeof n.getDiagnostics === 'function') return await n.getDiagnostics();
+        return { service: 'MozUssd', message: 'diagnostics indisponível' };
+      }
       case 'clearDiagnostics':
         return N().clearDiagnostics?.() ?? true;
       case 'openAccessibilitySettings':
@@ -251,8 +261,10 @@ export default function AppHome() {
       window.__lacosteBridge = true;
       var seq = 0, pending = {};
       window.__nativeResponse = function(id, ok, value) {
-        var p = pending[id]; if (!p) return;
-        delete pending[id];
+        var p = pending[id] || (window.__lacostePending && window.__lacostePending[id]);
+        if (!p) return;
+        if (pending[id]) delete pending[id];
+        if (window.__lacostePending && window.__lacostePending[id]) delete window.__lacostePending[id];
         if (ok) p.resolve(value); else p.reject(new Error((value && value.message) || 'Erro nativo'));
       };
       window.chamarNativo = function(method) {
@@ -265,6 +277,16 @@ export default function AppHome() {
           } else reject(new Error('Bridge indisponível'));
         });
       };
+      // Compat: HTML antigo esperava LacosteNative.getStatus()
+      var proxy = new Proxy({}, {
+        get: function(_, prop) {
+          return function() {
+            return window.chamarNativo.apply(null, [prop].concat([].slice.call(arguments)));
+          };
+        }
+      });
+      window.LacosteNative = proxy;
+      window.LacosteAuto = proxy;
       true;
     })();
   `;

@@ -618,7 +618,30 @@ window.LacosteNative=window.LacosteNative||new Proxy({},{get:function(_,prop){re
 window.LacosteAuto=window.LacosteNative;
 
 async function copiarTexto(t){try{await chamarNativo('copyText',String(t))}catch(e){if(navigator.clipboard)await navigator.clipboard.writeText(String(t));else alert(e.message)}}
-async function obterAndroidIdAtual(){const id=await chamarNativo('getAndroidId');const valor=String(id||'').trim();if(!valor)throw Error('O Android ID ainda não está disponível.');['dashboardAndroidId','pairAndroidId','lockAndroidId'].forEach(k=>{const el=document.getElementById(k);if(el)el.textContent=valor});return valor}
+async function obterAndroidIdAtual(){
+  var lastErr='';
+  for(var tentativa=0;tentativa<8;tentativa++){
+    try{
+      var id=await chamarNativo('getAndroidId');
+      var valor=String(id==null?'':id).trim();
+      if(valor.length>=8){
+        ['dashboardAndroidId','pairAndroidId','lockAndroidId'].forEach(function(k){
+          var el=document.getElementById(k); if(el) el.textContent=valor;
+        });
+        try{window.__androidIdCache=valor}catch(e){}
+        return valor;
+      }
+      lastErr='resposta vazia';
+    }catch(e){ lastErr=(e&&e.message)||String(e); }
+    await new Promise(function(r){setTimeout(r,400+tentativa*150)});
+  }
+  var msg='Não foi possível obter o Android ID'+(lastErr?(' ('+lastErr+')'):'');
+  ['lockAndroidId'].forEach(function(k){
+    var el=document.getElementById(k);
+    if(el) el.textContent='Toque em COPIAR para tentar de novo';
+  });
+  throw new Error(msg);
+}
 async function copiarAndroidId(){try{const id=await obterAndroidIdAtual();await copiarTexto(id);alert('Android ID copiado.')}catch(e){alert(e.message)}}
 async function copiarAndroidIdLicenca(){try{const id=await obterAndroidIdAtual();await copiarTexto(id);alert('Android ID copiado para a área de transferência.')}catch(e){alert(e.message)}}
 let logType='operacoes';
@@ -669,7 +692,17 @@ async function carregarPedidosReal(){ordersJson.textContent='A atualizar pedidos
 async function carregarGraficoPacotes(){let el=document.getElementById('topPackagesChart'),out=document.getElementById('topPackagesData');try{let r;try{r=await chamarNativo('getTopSellingPackages')}catch(e){r=await chamarNativo('getSalesStats')}let rows=Array.isArray(r)?r:(r.packages||r.topPackages||r.items||[]);out.textContent=JSON.stringify(rows,null,2);if(!rows.length){el.innerHTML='<div class="muted">Ainda não há vendas suficientes para gerar o gráfico.</div>';return}let vals=rows.map(x=>Number(x.sales||x.count||x.total||0)),max=Math.max(...vals,1);el.innerHTML=rows.slice(0,8).map((x,i)=>\`<div class="chart-col"><b>\${vals[i]}</b><i style="height:\${Math.max(4,vals[i]/max*105)}px"></i><small>\${String(x.package||x.name||x.label||x.mb||'Pacote').slice(0,12)}</small></div>\`).join('')}catch(e){el.innerHTML='<div class="muted">Dados de vendas ainda não disponíveis na API.</div>';out.textContent=JSON.stringify({available:false,error:e.message},null,2)}}
 async function atualizarPainelFinanceiro(){try{let r=await chamarNativo('getDashboardStats');if(r.revenue!=null)dashRevenue.textContent=r.revenue+' MT';if(r.profit!=null)dashProfit.textContent=r.profit+' MT'}catch(e){} }
 
-window.addEventListener('load',()=>setTimeout(()=>{initConfigPrefs();carregarGraficoPacotes();atualizarPainelFinanceiro();obterAndroidIdAtual().catch(()=>{})},300));
+window.addEventListener('load',function(){
+  // Android ID imediatamente (ecrã de bloqueio) + retries
+  obterAndroidIdAtual().catch(function(){});
+  setTimeout(function(){ obterAndroidIdAtual().catch(function(){}); }, 800);
+  setTimeout(function(){
+    initConfigPrefs();
+    carregarGraficoPacotes();
+    atualizarPainelFinanceiro();
+    obterAndroidIdAtual().catch(function(){});
+  }, 300);
+});
 
 async function ativarLicencaReal(){
   var err=document.getElementById('lockErr'); if(err) err.textContent='';
@@ -681,6 +714,7 @@ async function ativarLicencaReal(){
     var r=await chamarNativo('activateDevice', token, groupId);
     if(r&&r.ok===false) throw new Error(r.message||'Ativação recusada');
     try{localStorage.setItem('lacoste_session','1')}catch(e){}
+    try{await obterAndroidIdAtual()}catch(e){}
     go('painel');
   }catch(e){if(err)err.textContent=e.message||String(e)}
 }

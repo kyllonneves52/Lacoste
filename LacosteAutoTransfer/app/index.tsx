@@ -12,11 +12,30 @@ const Native: any = (() => {
   try { return requireNativeModule('MozUssd'); } catch { return null; }
 })();
 
+async function resolveAndroidId(): Promise<string> {
+  // 1) Módulo nativo (Settings.Secure.ANDROID_ID + cache)
+  try {
+    if (Native && typeof Native.getAndroidId === 'function') {
+      const v = await Native.getAndroidId();
+      const s = String(v ?? '').trim();
+      if (s.length >= 8) return s;
+    }
+  } catch {}
+  // 2) Expo Application
+  try {
+    const s = String(Application.androidId || '').trim();
+    if (s.length >= 8) return s;
+  } catch {}
+  return '';
+}
+
+
+
 type Msg = { id: string; method: string; args?: any[] };
 
 async function authHeaders() {
   const token = (await AsyncStorage.getItem('device_token')) || '';
-  const id = String(Application.androidId || '');
+  const id = await resolveAndroidId();
   return {
     Authorization: `Bearer ${token}`,
     'X-App-Token': token,
@@ -58,7 +77,7 @@ export default function AppHome() {
   const handle = useCallback(async (method: string, args: any[] = []) => {
     switch (method) {
       case 'getAndroidId':
-        return String(Application.androidId || '');
+        return await resolveAndroidId();
       case 'copyText':
       case 'copy':
         await Clipboard.setStringAsync(String(args[0] ?? ''));
@@ -83,7 +102,8 @@ export default function AppHome() {
       case 'activateDevice': {
         const token = String(args[0] || '').trim();
         const groupId = String(args[1] || '').trim();
-        const androidId = String(Application.androidId || '');
+        const androidId = await resolveAndroidId();
+        if (!androidId || androidId.length < 8) throw new Error('Android ID indisponível neste aparelho');
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 8000);
         try {
@@ -190,8 +210,8 @@ export default function AppHome() {
         }
       case 'requestBotPairing':
         return {
-          deviceId: String(Application.androidId || ''),
-          id: String(Application.androidId || ''),
+          deviceId: await resolveAndroidId(),
+          id: await resolveAndroidId(),
           message: 'Use o Android ID no bot (.sacar / associar) com o grupo indicado.',
           groupId: args[0] || null,
         };

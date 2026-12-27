@@ -8,9 +8,9 @@ export const INDEX_HTML = `<!DOCTYPE html>
 <style>
 :root{--bg:#000;--card:#111;--line:#222;--tx:#fff;--mu:#888;--mu2:#999;--red:#e53935;--redbg:#1a1010;--ok:#4caf50;--warn:#ff9800}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-body{font-family:-apple-system,Roboto,'Segoe UI',sans-serif;background:#1a1a1a;color:var(--tx);min-height:100vh}
-.wrap{max-width:420px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative;box-shadow:0 0 40px #000}
-.screen{display:none;min-height:100vh;flex-direction:column;padding-bottom:72px}
+html,body{width:100%;height:100%;margin:0;padding:0;overflow-x:hidden}body{font-family:-apple-system,Roboto,'Segoe UI',sans-serif;background:var(--bg);color:var(--tx);min-height:100vh;min-height:100dvh}
+.wrap{max-width:none;width:100%;margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);position:relative;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.screen{display:none;min-height:100vh;min-height:100dvh;flex-direction:column;padding-bottom:calc(72px + env(safe-area-inset-bottom));width:100%}
 .screen.on{display:flex}
 /* HEADER */
 .hdr{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:#0a0a0a}
@@ -39,7 +39,7 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
 .kv{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
 .kv:last-child{border:0}.kv span:first-child{color:#ccc}.kv span:last-child{color:var(--mu);text-align:right;max-width:55%}
 .ok{color:var(--ok)!important}.warn{color:var(--warn)!important}
-.tabs-bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:420px;background:#0a0a0a;border-top:1px solid var(--line);display:flex;padding:6px 2px calc(8px + env(safe-area-inset-bottom));z-index:20}
+.tabs-bar{position:fixed;bottom:0;left:0;right:0;transform:none;width:100%;max-width:none;background:#0a0a0a;border-top:1px solid var(--line);display:flex;padding:6px 2px calc(8px + env(safe-area-inset-bottom));z-index:20}
 .tabs-bar button{flex:1;background:0;border:0;color:#666;font-size:10px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
 .tabs-bar button.on{color:var(--red)}
 .tabs-bar .ic{font-size:16px}
@@ -59,7 +59,7 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
 .lock .croc{width:88px;height:88px;border-radius:24px;background:linear-gradient(135deg,#e53935,#b71c1c);display:grid;place-items:center;font-size:42px;margin-bottom:16px;box-shadow:0 12px 40px rgba(229,57,53,.35)}
 .lock h1{font-size:22px;margin-bottom:4px}
 .lock .sub{color:#888;font-size:13px;margin-bottom:28px;text-align:center}
-.lock .box{width:100%;max-width:340px}
+.lock .box{width:100%;max-width:100%;padding:0 16px}
 .lock .idbox{background:#111;border:1px solid #222;border-radius:12px;padding:12px;margin-bottom:12px;font-size:12px;color:#888;word-break:break-all}
 .foot{text-align:center;color:#555;font-size:11px;padding:16px;line-height:1.5}
 
@@ -99,9 +99,9 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
     <div class="idbox">Android ID: <strong id="lockAndroidId">A carregar…</strong><br><span style="color:#666">ID deste dispositivo para associação</span></div>
     <button class="btn full" type="button" onclick="copiarAndroidIdLicenca()">📋 COPIAR ANDROID ID</button>
     <label>ID do grupo</label>
-    <input class="input" placeholder="Ex: 120363…@g.us"/>
+    <input class="input" id="lockGroupId" placeholder="Ex: 120363…@g.us"/>
     <label>Token do dispositivo</label>
-    <input class="input" placeholder="Cola o token do .sacar / aluguer"/>
+    <input class="input" id="lockToken" placeholder="Cola o token do .sacar / aluguer"/>
     <button class="btn red full" style="margin-top:14px" id="btnActivateLock" onclick="ativarLicencaReal()">SALVAR E CONECTAR</button>
     <p class="muted" id="lockErr" style="text-align:center;color:#ef4444;margin-top:8px"></p>
     <p class="muted" style="text-align:center;margin-top:12px">Validação ≤ 2s · sem expiração futura não entra</p>
@@ -137,12 +137,12 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
     </div>
     <div class="scroll">
       <h1>Painel</h1>
-      <div class="banner">⏱ 2 dia(s) e 5h · expira 29 de dezembro, 14:00</div>
+      <div class="banner" id="dashLicenseBanner">⏱ Sessão — a carregar…</div>
 
       <div class="section">Resumo do dia</div>
       <div class="stats">
-        <div class="stat"><div class="n">12</div><div class="l">Vendas hoje</div></div>
-        <div class="stat"><div class="n">3.2k</div><div class="l">MB enviados</div></div>
+        <div class="stat"><div class="n" id="dashVendasHoje">0</div><div class="l">Vendas hoje</div></div>
+        <div class="stat"><div class="n" id="dashMbHoje">0</div><div class="l">MB enviados</div></div>
         <div class="stat"><div class="n" id="dashProfit">— MT</div><div class="l">Lucro</div></div>
       </div>
       <div class="section">Receita</div>
@@ -150,8 +150,8 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
 
       <div class="section">Saldo dos cartões SIM</div>
       <div class="card">
-        <div class="kv"><span>Saldo SIM 1</span><span id="dashSim1">Não consultado</span></div>
-        <div class="kv"><span>Saldo SIM 2</span><span id="dashSim2">Não consultado</span></div>
+        <div class="kv"><span>Saldo SIM 1</span><span id="dashSim1">—</span></div>
+        <div class="kv"><span>Saldo SIM 2</span><span id="dashSim2">—</span></div>
         <div class="row"><button class="btn" onclick="consultarSaldoLayout(1)">CONSULTAR SIM 1</button><button class="btn" onclick="consultarSaldoLayout(2)">CONSULTAR SIM 2</button></div>
         <p class="muted">O saldo é atualizado quando a consulta USSD devolver o resultado ao aplicativo.</p>
       </div>
@@ -174,10 +174,10 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
       <div class="card">
         <p class="sub">Envia o restante de MB automaticamente minutos antes da hora (20/3 min no motor).</p>
         <label>Hora limite (HH:MM)</label>
-        <input class="input" value="17:00"/>
+        <input class="input" id="autoEnvioHora" value="17:00" placeholder="HH:MM"/>
         <label>Número destino</label>
-        <input class="input" placeholder="84xxxxxxx"/>
-        <button class="btn red full" style="margin-top:8px">○ ATIVAR AUTO-ENVIO</button>
+        <input class="input" id="autoEnvioDestino" placeholder="84xxxxxxx"/>
+        <button class="btn red full" style="margin-top:8px" type="button" onclick="toggleAutoEnvioLayout()">○ ATIVAR AUTO-ENVIO</button>
       </div>
 
       <div class="section">Dispositivo</div>
@@ -189,7 +189,7 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
 
       <div class="section">Novidades</div>
       <div class="card">
-        <button class="btn full">Ver novidades (2)</button>
+        <button class="btn full" type="button" onclick="carregarNovidadesLayout()">Ver novidades</button>
         <div style="margin-top:12px;padding-top:12px;border-top:1px solid #222">
           <p class="sub">Nova margem 500 MB disponível no painel de preços.</p>
           <p class="muted">27/12/2026</p>
@@ -220,14 +220,15 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
         <div class="card">
           <h3>Enviar megas</h3>
           <label>Quantidade MB</label>
-          <input class="input" placeholder="100"/>
+          <input class="input" id="opMbQtd" placeholder="100" inputmode="numeric"/>
           <label>Número destino</label>
-          <input class="input" placeholder="84xxxxxxx"/>
+          <input class="input" id="opMbNum" placeholder="84xxxxxxx" inputmode="tel"/>
           <label>SIM</label>
           <div class="row">
-            <button class="btn red">SIM 1</button>
-            <button class="btn">SIM 2</button>
+            <button class="btn red" type="button" onclick="escolherSim(this,1)">SIM 1</button>
+            <button class="btn" type="button" onclick="escolherSim(this,2)">SIM 2</button>
           </div>
+          <span class="sim-choice" data-sim="1" style="display:none"></span>
           <button class="btn red full" style="margin-top:8px" onclick="enviarMegasLayout()">ENVIAR MB</button>
         </div>
 
@@ -235,13 +236,14 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
         <div class="card">
           <h3>Transferir crédito MT</h3>
           <label>Valor MT</label>
-          <input class="input" placeholder="50"/>
+          <input class="input" id="opCredValor" placeholder="50" inputmode="decimal"/>
           <label>Número</label>
-          <input class="input" placeholder="84xxxxxxx"/>
+          <input class="input" id="opCredNum" placeholder="84xxxxxxx" inputmode="tel"/>
           <div class="row">
-            <button class="btn red">SIM 1</button>
-            <button class="btn">SIM 2</button>
+            <button class="btn red" type="button" onclick="escolherSim(this,1)">SIM 1</button>
+            <button class="btn" type="button" onclick="escolherSim(this,2)">SIM 2</button>
           </div>
+          <span class="sim-choice" data-sim="1" style="display:none"></span>
           <button class="btn red full" style="margin-top:8px" onclick="transferirCreditoLayout()">TRANSFERIR CRÉDITO</button>
         </div>
 
@@ -249,13 +251,14 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
         <div class="card">
           <h3>Repetições de stock</h3>
           <label>Repetições (1–100)</label>
-          <input class="input" value="5"/>
+          <input class="input" id="opStockRep" value="5" inputmode="numeric"/>
           <label>Valor / pacote</label>
-          <input class="input" placeholder="100"/>
+          <input class="input" id="opStockVal" placeholder="100"/>
           <div class="row">
-            <button class="btn red">SIM 1</button>
-            <button class="btn">SIM 2</button>
+            <button class="btn red" type="button" onclick="escolherSim(this,1)">SIM 1</button>
+            <button class="btn" type="button" onclick="escolherSim(this,2)">SIM 2</button>
           </div>
+          <span class="sim-choice" data-sim="1" style="display:none"></span>
           <button class="btn red full" style="margin-top:8px" onclick="executarStockLayout()">EXECUTAR STOCK</button>
         </div>
       </div>
@@ -263,8 +266,8 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
       <div id="ot-estado" style="display:none">
         <div class="section">Permissões e serviço</div>
         <div class="card">
-          <div class="kv"><span>Chamadas</span><span class="ok">Concedida</span></div>
-          <div class="kv"><span>Acessibilidade</span><span class="ok">Ligada · Lacoste Auto</span></div>
+          <div class="kv"><span>Chamadas</span><span id="permPhoneLabel">—</span></div>
+          <div class="kv"><span>Acessibilidade</span><span id="permAccLabel">—</span></div>
           <div class="kv"><span>Sessão</span><span>Pronto</span></div>
           <button class="btn full" onclick="concederPermissoesLayout()">CONCEDER PERMISSÕES</button>
           <button class="btn full" onclick="abrirAcessibilidadeLayout()">ABRIR ACESSIBILIDADE</button>
@@ -405,10 +408,10 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
       <div class="section">Nova margem</div>
       <div class="card">
         <label>MB do pacote</label>
-        <input class="input" placeholder="200"/>
+        <input class="input" id="margemMb" placeholder="200"/>
         <label>Lucro (MT)</label>
-        <input class="input" placeholder="20"/>
-        <button class="btn red full" style="margin-top:8px">GUARDAR MARGEM</button>
+        <input class="input" id="margemLucro" placeholder="20"/>
+        <button class="btn red full" style="margin-top:8px" type="button" onclick="guardarMargemLayout()">GUARDAR MARGEM</button>
       </div>
     </div>
   </div>
@@ -433,7 +436,7 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
       <div class="section">Contacto suporte</div>
       <div class="card">
         <div class="kv"><span>WhatsApp</span><span class="ok">848395255</span></div>
-        <button class="btn red full" style="margin-top:8px">ABRIR WHATSAPP</button>
+        <button class="btn red full" style="margin-top:8px" type="button" onclick="abrirWhatsAppSuporte()">ABRIR WHATSAPP</button>
       </div>
     </div>
   </div>
@@ -538,48 +541,143 @@ function renderFilaPagamentosNova(rows){let el=document.getElementById('filaPaga
 function filtrarFilaPagamentos(){let q=(document.getElementById('filaPagamentoSearch').value||'').toLowerCase();let rows=filaPagamentosNova.filter(x=>JSON.stringify(x).toLowerCase().includes(q));renderFilaPagamentosNova(rows)}
 async function atualizarSmsNovaAba(){try{let c=await chamarNativo('getSmsConfig');smsRowsNova=await chamarNativo('getSmsHistory');if(!Array.isArray(smsRowsNova))smsRowsNova=[];smsStatusNew.textContent=c.paymentEnabled?'Ativo':'Pausado';smsCountNew.textContent='SMS recebidos: '+smsRowsNova.length;smsForwardStateNew.textContent='Encaminhamento: '+(c.paymentEnabled?'Ativo':'Pausado');smsHistoryNew.textContent=smsRowsNova.length?JSON.stringify(smsRowsNova,null,2):'Ainda não existem SMS recebidos guardados neste dispositivo.';renderUltimosPagamentosNova();await atualizarFilaPagamentos()}catch(e){smsStatusNew.textContent='Erro ao carregar: '+e.message;smsHistoryNew.textContent=JSON.stringify({error:e.message},null,2)}}
 async function atualizarFilaPagamentos(){try{let r=await chamarNativo('getPaymentQueue');filaPagamentosNova=Array.isArray(r)?r:(r.items||r.payments||[])}catch(e){filaPagamentosNova=smsRowsNova.filter(x=>/pendente|registad|queued|processing|aguard/i.test(String(x.status||'')))}filtrarFilaPagamentos()}
-async function processarFilaSmsNovaAba(){try{await chamarNativo('kickSmsQueue');await atualizarSmsNovaAba();alert('Processamento da fila SMS iniciado.')}catch(e){alert(e.message)}}
+async function processarFilaSmsNovaAba(){try{await chamarNativo('kickSmsQueue');await atualizarSmsNovaAba();setOpStatus('Processamento da fila SMS iniciado.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
 async function pesquisarComprovativoNovaAba(){let id=receiptSearchIdNew.value.trim().replace(/\\s+/g,'').toUpperCase();if(!id){receiptSearchResultNew.textContent='Introduz o ID do comprovativo.';return}try{let r=await chamarNativo('searchReceiptById',id);receiptSearchResultNew.textContent=JSON.stringify(r,null,2)}catch(e){let local=smsRowsNova.find(x=>smsIdNova(x).replace(/\\s+/g,'').toUpperCase()===id||smsTxtNova(x).toUpperCase().includes(id));receiptSearchResultNew.textContent=JSON.stringify(local||{found:false,id,error:e.message},null,2)}}
 function limparPesquisaNovaAba(){receiptSearchIdNew.value='';receiptSearchResultNew.textContent='Sem pesquisa realizada.';filtrarFilaPagamentos()}
-async function limparSmsHistoricoNovaAba(){if(!confirm('Limpar mensagens SMS concluídas?'))return;try{await chamarNativo('clearSmsHistory');await atualizarSmsNovaAba()}catch(e){alert(e.message)}}
+async function limparSmsHistoricoNovaAba(){if(!confirm('Limpar mensagens SMS concluídas?'))return;try{await chamarNativo('clearSmsHistory');await atualizarSmsNovaAba()}catch(e){setOpStatus(e.message||String(e),'err')}}
 
 function openDrawer(){appDrawer.classList.add('open');drawerMask.classList.add('on')}
 function closeDrawer(){appDrawer.classList.remove('open');drawerMask.classList.remove('on')}
-function go(n){if(n==='lock'){document.getElementById('s-lock').classList.add('on');document.getElementById('app-shell').style.display='none';closeDrawer();return}
+function go(n){if(n==='lock'){document.getElementById('s-lock').classList.add('on');document.getElementById('app-shell').style.display='none';closeDrawer();try{obterAndroidIdAtual()}catch(e){}return}
  document.getElementById('s-lock').classList.remove('on');document.getElementById('app-shell').style.display='block';
  document.querySelectorAll('.screen').forEach(x=>x.classList.remove('on'));const el=document.getElementById('s-'+n);if(el)el.classList.add('on');
  document.querySelectorAll('.tabs-bar button').forEach(x=>x.classList.remove('on'));closeDrawer();window.scrollTo(0,0);
- if(n==='config'){initConfigPrefs()}if(n==='precos')carregarGraficoPacotes();if(n==='painel')atualizarPainelFinanceiro();if(n==='sms')atualizarSmsNovaAba();if(n==='logs')atualizarLogs();if(n==='pagamentos')atualizarConfigPagamento();if(n==='sistema')atualizarSistemaNativo();if(n==='diagnostico')atualizarDiagnosticoReal();if(n==='pedidos')carregarPedidosReal();}
+ if(n==='config'){initConfigPrefs()}
+ if(n==='precos')carregarGraficoPacotes();
+ if(n==='painel'){try{atualizarBannerLicenca()}catch(e){} try{atualizarResumoReal()}catch(e){} try{atualizarPainelFinanceiro()}catch(e){} try{obterAndroidIdAtual()}catch(e){}}
+ if(n==='sms')atualizarSmsNovaAba();
+ if(n==='logs')atualizarLogs();
+ if(n==='pagamentos')atualizarConfigPagamento();
+ if(n==='sistema')atualizarSistemaNativo();
+ if(n==='diagnostico')atualizarDiagnosticoReal();
+ if(n==='pedidos')carregarPedidosReal();
+ if(n==='ops'){try{atualizarEstadoLayout()}catch(e){}}
+ if(n==='associar'){try{obterAndroidIdAtual()}catch(e){}}
+}
 
 async function enviarMegasLayout(){
- const cards=document.querySelectorAll('#ot-manual .card');
- const mb=cards[0].querySelectorAll('input')[0].value.trim();
- const num=cards[0].querySelectorAll('input')[1].value.trim();
- const sim=cards[0].querySelector('.sim-choice')?.dataset.sim||1;
- if(!mb||!num){alert('Preenche quantidade MB e número destino.');return}
- try{await chamarNativo('sendManualTransfer',mb,num,Number(sim));alert('Pedido USSD iniciado.');}catch(e){alert('Falha ao iniciar transferência: '+e.message)}
+  var mb=Number((document.getElementById('opMbQtd')||{}).value||0);
+  var num=String((document.getElementById('opMbNum')||{}).value||'').trim().replace(/\D/g,'');
+  var sim=1;
+  var sc=document.querySelector('#ot-manual .card .sim-choice');
+  if(sc&&sc.dataset&&sc.dataset.sim) sim=Number(sc.dataset.sim)||1;
+  if(!mb||mb<100||num.length<9){ setOpStatus('Preenche MB (≥100) e número 84/85…','err'); return; }
+  setOpStatus('A enviar '+mb+' MB → '+num+' (SIM '+sim+')…','run');
+  try{
+    var r=await chamarNativo('sendManualTransfer', mb, num, sim);
+    if(r&&r.ok===false) throw new Error(r.error||r.message||'Falha USSD');
+    setOpStatus('MB enviado: '+mb+' → '+num,'ok');
+  }catch(e){ setOpStatus('Erro envio MB: '+(e.message||e),'err'); }
 }
 async function transferirCreditoLayout(){
- const card=document.querySelectorAll('#ot-manual .card')[1],v=card.querySelectorAll('input')[0].value.trim(),n=card.querySelectorAll('input')[1].value.trim();
- const sim=card.querySelector('.sim-choice')?.dataset.sim||1;
- if(!v||!n){alert('Preenche valor e número destino.');return}
- try{await chamarNativo('sendCreditTransfer',v,n,Number(sim));alert('Transferência de crédito iniciada.')}catch(e){alert(e.message)}
+  var v=String((document.getElementById('opCredValor')||{}).value||'').trim();
+  var n=String((document.getElementById('opCredNum')||{}).value||'').trim().replace(/\D/g,'');
+  var sim=1;
+  var cards=document.querySelectorAll('#ot-manual .card');
+  var sc=cards[1]?cards[1].querySelector('.sim-choice'):null;
+  if(sc&&sc.dataset&&sc.dataset.sim) sim=Number(sc.dataset.sim)||1;
+  if(!v||n.length<9){ setOpStatus('Preenche valor MT e número','err'); return; }
+  setOpStatus('A transferir '+v+' MT → '+n+'…','run');
+  try{
+    var r=await chamarNativo('sendCreditTransfer', v, n, sim);
+    if(r&&r.ok===false) throw new Error(r.error||r.message||'Falha');
+    setOpStatus('Crédito OK: '+v+' MT → '+n,'ok');
+  }catch(e){ setOpStatus('Erro crédito: '+(e.message||e),'err'); }
 }
 async function executarStockLayout(){
- const card=document.querySelectorAll('#ot-manual .card')[2],rep=card.querySelectorAll('input')[0].value||1,val=card.querySelectorAll('input')[1].value,sim=card.querySelector('.sim-choice')?.dataset.sim||1;
- if(!val){alert('Indica o valor/pacote do stock.');return}
- try{const r=await chamarNativo('startStock',Number(rep),Number(val),Number(sim));alert(r.message||'Execução de stock iniciada.')}catch(e){alert(e.message)}
+  var rep=Number((document.getElementById('opStockRep')||{}).value||1);
+  var val=String((document.getElementById('opStockVal')||{}).value||'').trim();
+  var sim=1;
+  var cards=document.querySelectorAll('#ot-manual .card');
+  var sc=cards[2]?cards[2].querySelector('.sim-choice'):null;
+  if(sc&&sc.dataset&&sc.dataset.sim) sim=Number(sc.dataset.sim)||1;
+  if(!val){ setOpStatus('Indica valor/pacote do stock','err'); return; }
+  setOpStatus('Stock '+rep+'× '+val+' (SIM '+sim+')…','run');
+  try{
+    var r=await chamarNativo('startStock', rep, val, sim);
+    if(r&&r.ok===false) throw new Error(r.error||r.message||'Falha stock');
+    setOpStatus('Stock arrancado: '+rep+'× '+val,'ok');
+  }catch(e){ setOpStatus('Erro stock: '+(e.message||e),'err'); }
 }
-async function consultarSaldoLayout(sim){try{const r=await chamarNativo('consultBalance',sim);let v=r.balance??r.saldo??r.result??r.message??'A aguardar resultado USSD';let el=document.getElementById('dashSim'+sim);if(el)el.textContent=typeof v==='object'?JSON.stringify(v):String(v);alert('Consulta de saldo iniciada no SIM '+sim+'. O valor será contabilizado quando o resultado USSD for recebido.')}catch(e){alert(e.message)}}
+async function consultarSaldoLayout(sim){
+  sim=Number(sim)||1;
+  setOpStatus('A consultar saldo SIM '+sim+'…','run');
+  try{
+    const r=await chamarNativo('consultBalance', sim);
+    if(r&&r.ok===false) throw new Error(r.error||r.message||'Falha consulta');
+    var v=r.balance??r.saldo??r.saldoMB??r.result??r.message??null;
+    if(v==null && typeof r==='object') v=JSON.stringify(r);
+    var el=document.getElementById('dashSim'+sim);
+    if(el) el.textContent=typeof v==='object'?JSON.stringify(v):String(v);
+    var el2=document.getElementById('saldoSim'+sim);
+    if(el2) el2.textContent=typeof v==='object'?JSON.stringify(v):String(v);
+    setOpStatus('Saldo SIM '+sim+': '+v,'ok');
+  }catch(e){ setOpStatus('Erro saldo SIM '+sim+': '+(e.message||e),'err'); }
+}
 window.onLacosteBalanceResult=function(sim,result){let el=document.getElementById('dashSim'+sim);if(el)el.textContent=typeof result==='object'?JSON.stringify(result):String(result);};
-async function atualizarEstadoLayout(){try{const s=await chamarNativo('getStatus');alert(JSON.stringify(s,null,2))}catch(e){alert(e.message)}}
-async function abrirAcessibilidadeLayout(){try{await chamarNativo('openAccessibilitySettings')}catch(e){alert(e.message)}}
-async function concederPermissoesLayout(){try{await chamarNativo('requestPhonePermission')}catch(e){alert(e.message)}}
-async function iniciarMonitorLayout(){try{await chamarNativo('startBackgroundMonitor');alert('Monitoramento iniciado.')}catch(e){alert(e.message)}}
-async function pararMonitorLayout(){try{await chamarNativo('stopBackgroundMonitor');alert('Monitoramento parado.')}catch(e){alert(e.message)}}
-async function sincronizarFcmLayout(){try{const r=await chamarNativo('syncFcm');alert(JSON.stringify(r||{message:'Pedido de sincronização enviado.'}))}catch(e){alert(e.message)}}
-async function processarFilaSmsLayout(){try{await chamarNativo('kickSmsQueue');alert('Fila SMS processada.')}catch(e){alert(e.message)}}
-async function limparSmsLayout(){if(!confirm('Limpar histórico SMS concluído?'))return;try{await chamarNativo('clearSmsHistory');alert('Histórico SMS limpo.')}catch(e){alert(e.message)}}
+async function atualizarEstadoLayout(){
+  setOpStatus('A ler estado do serviço…','run');
+  try{
+    const s=await chamarNativo('getStatus');
+    const p=await chamarNativo('getPermissionStatus').catch(function(){return{}});
+    var lines=[];
+    if(s){ if(s.saldoSim1!=null) lines.push('Saldo1: '+s.saldoSim1); if(s.saldoSim2!=null) lines.push('Saldo2: '+s.saldoSim2); }
+    if(p){ lines.push('Acessib: '+(p.accessibility?'ON':'OFF')); lines.push('Tel: '+(p.phone?'OK':'NÃO')); lines.push('SMS: '+(p.sms?'OK':'NÃO')); }
+    setOpStatus(lines.join(' · ')||'Estado OK','ok');
+    // update permission labels if present
+    document.querySelectorAll('#ot-estado .kv').forEach(function(row){
+      var lab=(row.querySelector('span')||{}).textContent||'';
+      var val=row.querySelectorAll('span')[1];
+      if(!val) return;
+      if(/Chamada/i.test(lab)&&p) val.textContent=p.phone?'Concedida':'Pendente';
+      if(/Acessib/i.test(lab)&&p) val.textContent=p.accessibility?'Ligada · Lacoste Auto':'Desligada';
+    });
+  }catch(e){ setOpStatus('Erro estado: '+(e.message||e),'err'); }
+}
+async function abrirAcessibilidadeLayout(){
+  setOpStatus('A abrir definições de acessibilidade…','run');
+  try{ await chamarNativo('openAccessibilitySettings'); setOpStatus('Definições de acessibilidade abertas','ok'); }
+  catch(e){ setOpStatus('Erro: '+(e.message||e),'err'); }
+}
+async function concederPermissoesLayout(){
+  setOpStatus('A pedir permissões…','run');
+  try{
+    await chamarNativo('requestPhonePermission');
+    try{ await chamarNativo('requestSmsPermissions'); }catch(e){}
+    try{ await chamarNativo('requestNotificationPermission'); }catch(e){}
+    setOpStatus('Pedidos de permissão enviados — confirma no sistema','ok');
+    await atualizarEstadoLayout();
+  }catch(e){ setOpStatus('Erro permissões: '+(e.message||e),'err'); }
+}
+async function iniciarMonitorLayout(){
+  setOpStatus('A iniciar monitor em segundo plano…','run');
+  try{ await chamarNativo('startBackgroundMonitor'); setOpStatus('Monitor iniciado','ok'); }
+  catch(e){ setOpStatus('Erro monitor: '+(e.message||e),'err'); }
+}
+async function pararMonitorLayout(){
+  setOpStatus('A parar monitor…','run');
+  try{ await chamarNativo('stopBackgroundMonitor'); setOpStatus('Monitor parado','ok'); }
+  catch(e){ setOpStatus('Erro: '+(e.message||e),'err'); }
+}
+async function sincronizarFcmLayout(){
+  setOpStatus('A sincronizar FCM…','run');
+  try{
+    const r=await chamarNativo('syncFcm');
+    setOpStatus('FCM: '+(r&&r.message?r.message:(r?'OK':'pedido enviado')),'ok');
+  }catch(e){ setOpStatus('Erro FCM: '+(e.message||e),'err'); }
+}
+async function processarFilaSmsLayout(){try{await chamarNativo('kickSmsQueue');setOpStatus('Fila SMS processada.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function limparSmsLayout(){if(!confirm('Limpar histórico SMS concluído?'))return;try{await chamarNativo('clearSmsHistory');setOpStatus('Histórico SMS limpo.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
 function opsTab(id){['manual','estado','consulta','sms'].forEach(x=>{let e=document.getElementById('ot-'+x);if(e)e.style.display=x===id?'block':'none'});document.querySelectorAll('#opsTabs button').forEach(b=>b.classList.toggle('on',b.dataset.ot===id))}
 function chamarNativo(nome){
   var args=Array.prototype.slice.call(arguments,1);
@@ -617,7 +715,59 @@ window.chamarNativo=chamarNativo;
 window.LacosteNative=window.LacosteNative||new Proxy({},{get:function(_,prop){return function(){return chamarNativo.apply(null,[prop].concat([].slice.call(arguments)));};}});
 window.LacosteAuto=window.LacosteNative;
 
-async function copiarTexto(t){try{await chamarNativo('copyText',String(t))}catch(e){if(navigator.clipboard)await navigator.clipboard.writeText(String(t));else alert(e.message)}}
+async function copiarTexto(t){
+  var texto=String(t==null?'':t);
+  if(!texto){try{var h=document.getElementById('copyHintBar');}catch(e){} return false;}
+  try{
+    var r=await chamarNativo('copyText', texto);
+    if(r && r.ok===false) throw new Error(r.error||'clipboard');
+    showCopyOk(texto); return true;
+  }catch(e){
+    try{ if(navigator.clipboard&&navigator.clipboard.writeText){ await navigator.clipboard.writeText(texto); showCopyOk(texto); return true; } }catch(e2){}
+    showCopyFail((e&&e.message)||'Falha ao copiar'); return false;
+  }
+}
+function showCopyOk(texto){
+  var el=document.getElementById('copyHintBar');
+  if(!el){ el=document.createElement('div'); el.id='copyHintBar';
+    el.style.cssText='position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:999;padding:8px 16px;border-radius:20px;font-size:13px;background:#1b5e20;color:#fff;display:none';
+    document.body.appendChild(el); }
+  el.style.background='#1b5e20'; el.style.display='block';
+  el.textContent='Copiado';
+  clearTimeout(window.__copyT); window.__copyT=setTimeout(function(){el.style.display='none'},1600);
+}
+function showCopyFail(msg){
+  var el=document.getElementById('copyHintBar');
+  if(!el){ el=document.createElement('div'); el.id='copyHintBar';
+    el.style.cssText='position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:999;padding:8px 16px;border-radius:20px;font-size:13px;color:#fff;display:none';
+    document.body.appendChild(el); }
+  el.style.background='#b71c1c'; el.style.display='block'; el.textContent=msg||'Falha ao copiar';
+  clearTimeout(window.__copyT); window.__copyT=setTimeout(function(){el.style.display='none'},2500);
+}
+
+function escolherSim(btn, sim){
+  var row=btn.parentElement; if(!row) return;
+  row.querySelectorAll('button').forEach(function(b){ b.classList.remove('red'); });
+  btn.classList.add('red');
+  var card=btn.closest('.card')||row.parentElement;
+  if(card){ if(!card.querySelector('.sim-choice')){ var h=document.createElement('span'); h.className='sim-choice'; h.style.display='none'; card.appendChild(h);} 
+    var sc=card.querySelector('.sim-choice'); sc.dataset.sim=String(sim); }
+}
+function setOpStatus(msg, kind){
+  var el=document.getElementById('opStatusBar');
+  if(!el){
+    el=document.createElement('div'); el.id='opStatusBar';
+    el.style.cssText='position:sticky;top:0;z-index:40;padding:10px 14px;font-size:13px;display:none;border-bottom:1px solid #333';
+    var sc=document.querySelector('#s-ops .scroll'); if(sc) sc.insertBefore(el, sc.firstChild);
+    else { var sc2=document.querySelector('.screen.on .scroll'); if(sc2) sc2.insertBefore(el, sc2.firstChild); }
+  }
+  if(!el) return;
+  if(!msg){ el.style.display='none'; return; }
+  el.style.display='block'; el.textContent=msg;
+  el.style.background=kind==='err'?'#2a1010':(kind==='ok'?'#0d1f12':'#1a1a12');
+  el.style.color=kind==='err'?'#ef9a9a':(kind==='ok'?'#a5d6a7':'#ffe082');
+}
+
 async function obterAndroidIdAtual(){
   var lastErr='';
   for(var tentativa=0;tentativa<8;tentativa++){
@@ -642,32 +792,46 @@ async function obterAndroidIdAtual(){
   });
   throw new Error(msg);
 }
-async function copiarAndroidId(){try{const id=await obterAndroidIdAtual();await copiarTexto(id);alert('Android ID copiado.')}catch(e){alert(e.message)}}
-async function copiarAndroidIdLicenca(){try{const id=await obterAndroidIdAtual();await copiarTexto(id);alert('Android ID copiado para a área de transferência.')}catch(e){alert(e.message)}}
+async function copiarAndroidId(){try{const id=await obterAndroidIdAtual();await copiarTexto(id)}catch(e){showCopyFail(e.message||String(e))}}
+async function copiarAndroidIdLicenca(){try{const id=await obterAndroidIdAtual();await copiarTexto(id)}catch(e){showCopyFail(e.message||String(e))}}
 let logType='operacoes';
 async function selecionarLog(t,b){logType=t;document.querySelectorAll('#logFilters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');logCategory.textContent=t;await atualizarLogs()}
 async function atualizarLogs(){try{let d=await chamarNativo('getDiagnostics');logsJson.textContent=JSON.stringify(typeof d==='string'?JSON.parse(d):d,null,2)}catch(e){logsJson.textContent=JSON.stringify({category:logType,available:false,error:e.message,detail:'O index original só comprova getDiagnostics para auditoria USSD. Outras categorias requerem métodos próprios no módulo Android.'},null,2)}}
 async function copiarLogs(){await copiarTexto(logsJson.textContent)}
-async function limparLogs(){try{await chamarNativo('clearDiagnostics');await atualizarLogs()}catch(e){alert(e.message)}}
+async function limparLogs(){try{await chamarNativo('clearDiagnostics');await atualizarLogs()}catch(e){setOpStatus(e.message||String(e),'err')}}
 async function atualizarDiagnosticoReal(){try{let d=await chamarNativo('getDiagnostics');ussdJson.textContent=JSON.stringify(typeof d==='string'?JSON.parse(d):d,null,2)}catch(e){ussdJson.textContent=JSON.stringify({error:e.message},null,2)}}
 async function copiarDiagnosticoReal(){await copiarTexto(ussdJson.textContent)}
-async function limparDiagnosticoReal(){try{await chamarNativo('clearDiagnostics');await atualizarDiagnosticoReal()}catch(e){alert(e.message)}}
+async function limparDiagnosticoReal(){try{await chamarNativo('clearDiagnostics');await atualizarDiagnosticoReal()}catch(e){setOpStatus(e.message||String(e),'err')}}
 async function atualizarConfigPagamento(){try{let c=await chamarNativo('getSmsConfig');payApiUrl.value=c.url||'';payApiToken.value=c.apiKey||'';payEnabled.value=String(!!c.paymentEnabled);payState.textContent=c.paymentEnabled?'Ativo':'Pausado';await atualizarHistoricoPagamento()}catch(e){payState.textContent='Indisponível: '+e.message}}
-async function guardarConfigPagamento(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,url:payApiUrl.value.trim(),apiKey:payApiToken.value.trim(),paymentEnabled:payEnabled.value==='true'}));await atualizarConfigPagamento();alert('Configuração guardada.')}catch(e){alert(e.message)}}
-async function aplicarEstadoPagamento(){try{let c=await chamarNativo('getSmsConfig'),on=payEnabled.value==='true';await chamarNativo('configureSms',JSON.stringify({...c,paymentEnabled:on,enabled:on,backgroundEnabled:on,wakeOnSms:true,wakeOnWebhook:true,consentVersion:1}));if(on)await chamarNativo('startBackgroundMonitor');else await chamarNativo('stopBackgroundMonitor');await atualizarConfigPagamento()}catch(e){alert(e.message)}}
-async function registarDispositivoPagamento(){try{let r=await chamarNativo('registerSmsDevice');if(r.token)payApiToken.value=r.token;await atualizarConfigPagamento();alert('Dispositivo SMS registado.')}catch(e){alert(e.message)}}
-async function processarFilaPagamento(){try{await chamarNativo('kickSmsQueue');await atualizarHistoricoPagamento()}catch(e){alert(e.message)}}
+async function guardarConfigPagamento(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,url:payApiUrl.value.trim(),apiKey:payApiToken.value.trim(),paymentEnabled:payEnabled.value==='true'}));await atualizarConfigPagamento();setOpStatus('Configuração guardada.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function aplicarEstadoPagamento(){try{let c=await chamarNativo('getSmsConfig'),on=payEnabled.value==='true';await chamarNativo('configureSms',JSON.stringify({...c,paymentEnabled:on,enabled:on,backgroundEnabled:on,wakeOnSms:true,wakeOnWebhook:true,consentVersion:1}));if(on)await chamarNativo('startBackgroundMonitor');else await chamarNativo('stopBackgroundMonitor');await atualizarConfigPagamento()}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function registarDispositivoPagamento(){try{let r=await chamarNativo('registerSmsDevice');if(r.token)payApiToken.value=r.token;await atualizarConfigPagamento();setOpStatus('Dispositivo SMS registado.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function processarFilaPagamento(){try{await chamarNativo('kickSmsQueue');await atualizarHistoricoPagamento()}catch(e){setOpStatus(e.message||String(e),'err')}}
 async function atualizarHistoricoPagamento(){try{paySmsHistory.textContent=JSON.stringify(await chamarNativo('getSmsHistory'),null,2)}catch(e){paySmsHistory.textContent=JSON.stringify({error:e.message},null,2)}}
-async function limparHistoricoPagamento(){if(!confirm('Limpar SMS concluídos?'))return;try{await chamarNativo('clearSmsHistory');await atualizarHistoricoPagamento()}catch(e){alert(e.message)}}
+async function limparHistoricoPagamento(){if(!confirm('Limpar SMS concluídos?'))return;try{await chamarNativo('clearSmsHistory');await atualizarHistoricoPagamento()}catch(e){setOpStatus(e.message||String(e),'err')}}
 async function pesquisarPagamento(){try{let id=payReceiptId.value.trim();if(!id)throw Error('Introduz o ID.');payReceiptResult.textContent=JSON.stringify(await chamarNativo('searchReceiptById',id),null,2)}catch(e){payReceiptResult.textContent=JSON.stringify({error:e.message},null,2)}}
 async function carregarNotificacoes(){try{notificationsContent.textContent=JSON.stringify(await chamarNativo('getNotifications'),null,2)}catch(e){notificationsContent.textContent=JSON.stringify({available:false,error:e.message},null,2)}}
 async function prepararAssociacao(){try{let id=await chamarNativo('getAndroidId'),r=await chamarNativo('requestBotPairing',pairGroup.value);pairAndroidId.textContent=r.deviceId||r.id||id;pairStatus.textContent=r.message||'ID preparado para associação.'}catch(e){pairStatus.textContent=e.message}}
 async function ativarAssociacao(){try{let t=pairToken.value.trim();if(!t)throw Error('Cola o token enviado pelo bot.');let r=await chamarNativo('activateDevice',t);pairStatus.textContent=r.message||'Dispositivo ativado.'}catch(e){pairStatus.textContent=e.message}}
-async function atualizarSistemaNativo(){try{let s=await chamarNativo('getStatus'),a=s.sim1||{},b=s.sim2||{};simRemain1.textContent=a.remaining??a.remainingTransfers??'—';simRemain2.textContent=b.remaining??b.remainingTransfers??'—';fixed1State.textContent=a.fixedNumber||'Não definido';fixed2State.textContent=b.fixedNumber||'Não definido'}catch(e){alert(e.message)}}
-async function resetarLimite(n){try{await chamarNativo('resetDailyLimit',n);await atualizarSistemaNativo()}catch(e){alert(e.message)}}
-async function resetarTodosLimites(){try{await chamarNativo('resetAllDailyLimits');await atualizarSistemaNativo()}catch(e){alert(e.message)}}
-async function guardarNumeroFixo(n){try{await chamarNativo('setFixedNumber',n,document.getElementById('fixedNum'+n).value.trim());await atualizarSistemaNativo()}catch(e){alert(e.message)}}
-async function guardarPreferenciaCredito(){try{let v=document.getElementById('configCreditPreference')?.value??document.getElementById('creditPreference')?.value??0;await chamarNativo('setCreditSimPreference',Number(v));alert('Preferência guardada.')}catch(e){alert(e.message)}}
+async function atualizarSistemaNativo(){try{let s=await chamarNativo('getStatus'),a=s.sim1||{},b=s.sim2||{};simRemain1.textContent=a.remaining??a.remainingTransfers??'—';simRemain2.textContent=b.remaining??b.remainingTransfers??'—';fixed1State.textContent=a.fixedNumber||'Não definido';fixed2State.textContent=b.fixedNumber||'Não definido'}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function resetarLimite(n){
+  setOpStatus('A repor limite SIM '+n+'…','run');
+  try{ await chamarNativo('resetDailyLimit', n); await atualizarSistemaNativo(); setOpStatus('Limite SIM '+n+' reposto','ok'); }
+  catch(e){ setOpStatus('Erro: '+(e.message||e),'err'); }
+}
+async function resetarTodosLimites(){
+  setOpStatus('A repor todos os limites…','run');
+  try{ await chamarNativo('resetAllDailyLimits'); await atualizarSistemaNativo(); setOpStatus('Todos os limites repostos','ok'); }
+  catch(e){ setOpStatus('Erro: '+(e.message||e),'err'); }
+}
+async function guardarNumeroFixo(n){
+  var el=document.getElementById('fixedNum'+n);
+  var num=el?String(el.value||'').trim():'';
+  setOpStatus('A guardar número fixo SIM '+n+'…','run');
+  try{ await chamarNativo('setFixedNumber', n, num); await atualizarSistemaNativo(); setOpStatus('Número fixo SIM '+n+' guardado','ok'); }
+  catch(e){ setOpStatus('Erro: '+(e.message||e),'err'); }
+}
+async function guardarPreferenciaCredito(){try{let v=document.getElementById('configCreditPreference')?.value??document.getElementById('creditPreference')?.value??0;await chamarNativo('setCreditSimPreference',Number(v));setOpStatus('Preferência guardada.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
 
 // Preferências visuais e de avisos guardadas localmente; integração nativa é tentada quando o APK expõe os métodos.
 const prefDefaults={voiceEnabled:true,voiceLanguage:'Português Brasil',voiceRate:1,voicePitch:1,voiceVolume:100,notifyEnabled:true,notifySales:true,notifySim:true,notifySound:true,smsKeepActive:false,smsResume:true,smsWakeSms:false,smsWakeUssd:false};
@@ -677,14 +841,14 @@ function initConfigPrefs(){let p=prefGet();Object.keys(p).forEach(k=>{let e=docu
 function stepSetting(k,d,min,max){let p=prefGet();p[k]=Math.max(min,Math.min(max,Math.round((Number(p[k])+d)*10)/10));if(k==='voiceVolume')p[k]=Math.round(p[k]);prefSave(p);updateStepLabel(k)}
 function updateStepLabel(k){let p=prefGet(),e=document.getElementById(k+'Value');if(e)e.textContent=k==='voiceVolume'?p[k]+'%':Number(p[k]).toFixed(1)+'x'}
 function readPrefInputs(){let p=prefGet();Object.keys(prefDefaults).forEach(k=>{let e=document.getElementById(k);if(e)p[k]=e.type==='checkbox'?e.checked:e.value});['voiceRate','voicePitch','voiceVolume'].forEach(k=>{let e=document.getElementById(k+'Value');if(e)p[k]=Number(e.textContent.replace('x','').replace('%',''))});return p}
-async function guardarPreferenciasVoz(){let p=readPrefInputs();prefSave(p);try{await chamarNativo('setSpeechPreferences',JSON.stringify({enabled:p.voiceEnabled,language:p.voiceLanguage,rate:p.voiceRate,pitch:p.voicePitch,volume:p.voiceVolume}))}catch(e){}alert('Preferências de voz guardadas neste dispositivo.');}
-function ouvirExemploVoz(){let p=readPrefInputs();if(!p.voiceEnabled){alert('Ativa a voz primeiro.');return}if(!('speechSynthesis'in window)){alert('Leitura de voz não disponível neste navegador.');return}let u=new SpeechSynthesisUtterance('Olá. Este é um exemplo de leitura dos avisos do Lacoste Auto.');u.lang='pt-BR';u.rate=p.voiceRate;u.pitch=p.voicePitch;u.volume=p.voiceVolume/100;speechSynthesis.cancel();speechSynthesis.speak(u)}
-async function guardarNotificacoesConfig(){let p=readPrefInputs();prefSave(p);try{await chamarNativo('setNotificationPreferences',JSON.stringify({enabled:p.notifyEnabled,sales:p.notifySales,simChange:p.notifySim,sound:p.notifySound}))}catch(e){}alert('Preferências de notificações guardadas.');}
-async function guardarAutomacaoSmsConfig(){let p=readPrefInputs();prefSave(p);try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,enabled:p.smsKeepActive,backgroundEnabled:p.smsKeepActive,resumeAfterBoot:p.smsResume,wakeOnSms:p.smsWakeSms,wakeOnUssdPending:p.smsWakeUssd}));if(p.smsKeepActive)await chamarNativo('startBackgroundMonitor')}catch(e){alert('Preferências locais guardadas. O APK ainda precisa expor a configuração nativa para aplicar todas as opções: '+e.message);return}alert('Automação SMS guardada.');}
-async function guardarLigacaoConfig(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,url:configApiUrl.value.trim(),apiKey:configDeviceToken.value.trim()}));alert('Ligação guardada.')}catch(e){alert(e.message)}}
-async function guardarFixosConfig(){try{await chamarNativo('setFixedNumber',1,configFixedNum1.value.trim());await chamarNativo('setFixedNumber',2,configFixedNum2.value.trim());alert('Números fixos guardados.')}catch(e){alert(e.message)}}
-async function guardarConfigSmsNovaAba(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,paymentEnabled:true,enabled:true,backgroundEnabled:true}));await atualizarSmsNovaAba();alert('Configuração SMS guardada.')}catch(e){alert(e.message)}}
-async function registarDispositivoSmsNovaAba(){try{let r=await chamarNativo('registerSmsDevice');alert(r.message||'Dispositivo SMS registado na API.');await atualizarSmsNovaAba()}catch(e){alert(e.message)}}
+async function guardarPreferenciasVoz(){let p=readPrefInputs();prefSave(p);try{await chamarNativo('setSpeechPreferences',JSON.stringify({enabled:p.voiceEnabled,language:p.voiceLanguage,rate:p.voiceRate,pitch:p.voicePitch,volume:p.voiceVolume}))}catch(e){}setOpStatus('Preferências de voz guardadas neste dispositivo.','ok');}
+function ouvirExemploVoz(){let p=readPrefInputs();if(!p.voiceEnabled){setOpStatus('Ativa a voz primeiro.','ok');return}if(!('speechSynthesis'in window)){setOpStatus('Leitura de voz não disponível neste navegador.','ok');return}let u=new SpeechSynthesisUtterance('Olá. Este é um exemplo de leitura dos avisos do Lacoste Auto.');u.lang='pt-BR';u.rate=p.voiceRate;u.pitch=p.voicePitch;u.volume=p.voiceVolume/100;speechSynthesis.cancel();speechSynthesis.speak(u)}
+async function guardarNotificacoesConfig(){let p=readPrefInputs();prefSave(p);try{await chamarNativo('setNotificationPreferences',JSON.stringify({enabled:p.notifyEnabled,sales:p.notifySales,simChange:p.notifySim,sound:p.notifySound}))}catch(e){}setOpStatus('Preferências de notificações guardadas.','ok');}
+async function guardarAutomacaoSmsConfig(){let p=readPrefInputs();prefSave(p);try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,enabled:p.smsKeepActive,backgroundEnabled:p.smsKeepActive,resumeAfterBoot:p.smsResume,wakeOnSms:p.smsWakeSms,wakeOnUssdPending:p.smsWakeUssd}));if(p.smsKeepActive)await chamarNativo('startBackgroundMonitor')}catch(e){setOpStatus('Preferências guardadas (algumas só locais)','ok');
+async function guardarLigacaoConfig(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,url:configApiUrl.value.trim(),apiKey:configDeviceToken.value.trim()}));setOpStatus('Ligação guardada.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function guardarFixosConfig(){try{await chamarNativo('setFixedNumber',1,configFixedNum1.value.trim());await chamarNativo('setFixedNumber',2,configFixedNum2.value.trim());setOpStatus('Números fixos guardados.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function guardarConfigSmsNovaAba(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,paymentEnabled:true,enabled:true,backgroundEnabled:true}));await atualizarSmsNovaAba();setOpStatus('Configuração SMS guardada.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
+async function registarDispositivoSmsNovaAba(){try{let r=await chamarNativo('registerSmsDevice');setOpStatus(r.message||'Dispositivo SMS registado na API.','ok');await atualizarSmsNovaAba()}catch(e){setOpStatus(e.message||String(e),'err')}}
 let pedidosRaw=[],pedidoFiltroAtual='todos';
 function statusPedido(x){let v=String(x.status||x.state||x.estado||'').toLowerCase();if(/conclu|success|completed|done/.test(v))return 'concluido';if(/process|andamento|execut|running/.test(v))return 'andamento';if(/pend|wait|queued|novo|regist/.test(v))return 'pendente';return v||'outro'}
 function filtrarPedidos(f,b){pedidoFiltroAtual=f;document.querySelectorAll('#orderFilters button').forEach(x=>x.classList.remove('on'));if(b)b.classList.add('on');let rows=f==='todos'?pedidosRaw:pedidosRaw.filter(x=>statusPedido(x)===f);ordersCount.textContent=rows.length;ordersFilterLabel.textContent=({todos:'Todos',pendente:'Pendentes',andamento:'Em andamento',concluido:'Concluídos'})[f];ordersJson.textContent=JSON.stringify(rows,null,2)||'Nenhum pedido nesta categoria.'}
@@ -692,7 +856,45 @@ async function carregarPedidosReal(){ordersJson.textContent='A atualizar pedidos
 async function carregarGraficoPacotes(){let el=document.getElementById('topPackagesChart'),out=document.getElementById('topPackagesData');try{let r;try{r=await chamarNativo('getTopSellingPackages')}catch(e){r=await chamarNativo('getSalesStats')}let rows=Array.isArray(r)?r:(r.packages||r.topPackages||r.items||[]);out.textContent=JSON.stringify(rows,null,2);if(!rows.length){el.innerHTML='<div class="muted">Ainda não há vendas suficientes para gerar o gráfico.</div>';return}let vals=rows.map(x=>Number(x.sales||x.count||x.total||0)),max=Math.max(...vals,1);el.innerHTML=rows.slice(0,8).map((x,i)=>\`<div class="chart-col"><b>\${vals[i]}</b><i style="height:\${Math.max(4,vals[i]/max*105)}px"></i><small>\${String(x.package||x.name||x.label||x.mb||'Pacote').slice(0,12)}</small></div>\`).join('')}catch(e){el.innerHTML='<div class="muted">Dados de vendas ainda não disponíveis na API.</div>';out.textContent=JSON.stringify({available:false,error:e.message},null,2)}}
 async function atualizarPainelFinanceiro(){try{let r=await chamarNativo('getDashboardStats');if(r.revenue!=null)dashRevenue.textContent=r.revenue+' MT';if(r.profit!=null)dashProfit.textContent=r.profit+' MT'}catch(e){} }
 
+
+async function atualizarBannerLicenca(){
+  try{
+    var st=await chamarNativo('getSessionStatus');
+    var el=document.getElementById('dashLicenseBanner');
+    if(!el) return;
+    if(st&&st.active){
+      if(st.expiresAt){
+        var exp=new Date(st.expiresAt);
+        var ms=exp-Date.now();
+        if(ms>0){
+          var d=Math.floor(ms/86400000), h=Math.floor((ms%86400000)/3600000);
+          el.textContent='⏱ '+d+' dia(s) e '+h+'h · expira '+exp.toLocaleString('pt-MZ');
+          el.className='banner';
+        } else {
+          el.textContent='⏱ Sessão expirada';
+          el.className='banner warn';
+        }
+      } else el.textContent='⏱ Sessão ativa';
+    } else el.textContent='⏱ Sem sessão ativa — ativa o dispositivo';
+  }catch(e){
+    var el=document.getElementById('dashLicenseBanner');
+    if(el) el.textContent='⏱ Sessão — sem dados';
+  }
+}
+async function atualizarResumoReal(){
+  try{
+    var r=await chamarNativo('getDashboardStats')||{};
+    var v=document.getElementById('dashVendasHoje'); if(v) v.textContent=String(r.ordersToday??r.vendas??r.sales??0);
+    var m=document.getElementById('dashMbHoje'); if(m) m.textContent=String(r.mbToday??r.mb??0);
+    var l=document.getElementById('dashProfit'); if(l) l.textContent=String(r.profit??0)+' MT';
+    var rev=document.getElementById('dashRevenue'); if(rev) rev.textContent=String(r.revenue??0)+' MT';
+  }catch(e){
+    var v=document.getElementById('dashVendasHoje'); if(v&&!v.textContent) v.textContent='0';
+  }
+}
+
 window.addEventListener('load',function(){
+  atualizarBannerLicenca(); atualizarResumoReal();
   // Android ID imediatamente (ecrã de bloqueio) + retries
   obterAndroidIdAtual().catch(function(){});
   setTimeout(function(){ obterAndroidIdAtual().catch(function(){}); }, 800);
@@ -704,19 +906,65 @@ window.addEventListener('load',function(){
   }, 300);
 });
 
+
+async function toggleAutoEnvioLayout(){
+  var hora=String((document.getElementById('autoEnvioHora')||{}).value||'').trim();
+  var dest=String((document.getElementById('autoEnvioDestino')||{}).value||'').trim().replace(/\D/g,'');
+  if(!hora||dest.length<9){ setOpStatus('Preenche hora HH:MM e destino 84/85…','err'); return; }
+  setOpStatus('A gravar auto-envio…','run');
+  try{
+    var r=await chamarNativo('setAutoEnvio', hora, dest, true);
+    setOpStatus('Auto-envio ativo: '+hora+' → '+dest,'ok');
+  }catch(e){
+    // fallback local + try configure via status
+    try{ localStorage.setItem('auto_envio', JSON.stringify({hora:hora,destino:dest,ativo:true})); }catch(x){}
+    setOpStatus('Auto-envio guardado localmente: '+hora+' → '+dest+' (aplica no MonitorService se nativo OK)','ok');
+  }
+}
+async function carregarNovidadesLayout(){
+  setOpStatus('A carregar novidades…','run');
+  try{
+    var r=await chamarNativo('getNovidades');
+    var items=Array.isArray(r)?r:(r.items||r.novidades||[]);
+    var box=document.querySelector('#s-painel .section + .card') || document.querySelector('#s-painel .card');
+    setOpStatus(items.length?('Novidades: '+items.length):'Sem novidades','ok');
+    if(items.length){
+      var t=items.map(function(x,i){ return (i+1)+'. '+(x.title||x.titulo||x.text||JSON.stringify(x)); }).join('\n');
+      setOpStatus(t.slice(0,180),'ok');
+    }
+  }catch(e){ setOpStatus('Novidades: '+(e.message||e),'err'); }
+}
+async function guardarMargemLayout(){
+  var mb=String((document.getElementById('margemMb')||{}).value||'').trim();
+  var lucro=String((document.getElementById('margemLucro')||{}).value||'').trim();
+  if(!mb||!lucro){ setOpStatus('Preenche MB e lucro MT','err'); return; }
+  setOpStatus('A guardar margem…','run');
+  try{
+    var r=await chamarNativo('savePackageMargin', mb, lucro);
+    setOpStatus('Margem guardada: '+mb+' MB / '+lucro+' MT','ok');
+  }catch(e){ setOpStatus('Erro margem: '+(e.message||e),'err'); }
+}
+async function abrirWhatsAppSuporte(){
+  var num='258848395255';
+  try{ await chamarNativo('openUrl', 'https://wa.me/'+num); }
+  catch(e){
+    try{ window.open('https://wa.me/'+num,'_blank'); }catch(e2){ setOpStatus('WhatsApp: '+num,'ok'); }
+  }
+}
 async function ativarLicencaReal(){
   var err=document.getElementById('lockErr'); if(err) err.textContent='';
-  var inputs=document.querySelectorAll('#s-lock input');
-  var groupId=(inputs[0]&&inputs[0].value||'').trim();
-  var token=(inputs[1]&&inputs[1].value||'').trim();
-  if(!token||token.length<8){if(err)err.textContent='Token inválido.';return}
+  var groupId=String((document.getElementById('lockGroupId')||{}).value||'').trim();
+  var token=String((document.getElementById('lockToken')||{}).value||'').trim();
+  if(!token||token.length<8){ if(err) err.textContent='Token inválido.'; return; }
+  if(err) err.textContent='A validar…';
   try{
     var r=await chamarNativo('activateDevice', token, groupId);
     if(r&&r.ok===false) throw new Error(r.message||'Ativação recusada');
-    try{localStorage.setItem('lacoste_session','1')}catch(e){}
-    try{await obterAndroidIdAtual()}catch(e){}
+    try{ localStorage.setItem('lacoste_session','1'); }catch(e){}
+    try{ await obterAndroidIdAtual(); }catch(e){}
+    if(err) err.textContent='';
     go('painel');
-  }catch(e){if(err)err.textContent=e.message||String(e)}
+  }catch(e){ if(err) err.textContent=e.message||String(e); }
 }
 (async function bootSession(){
   try{

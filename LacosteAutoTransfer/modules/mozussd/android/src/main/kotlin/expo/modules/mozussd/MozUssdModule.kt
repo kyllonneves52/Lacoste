@@ -221,5 +221,11 @@ class MozUssdModule : Module() {
       mapOf("receipt" to mapOf("id" to id, "status" to "local_only"), "message" to "Pesquisa completa via API no bridge")
     }
 
+
+    AsyncFunction("setAutoEnvio") { hora: String, destino: String, ativo: Boolean ->
+      com.lacoste.auto.Prefs.setAutoEnvio(app(), hora, destino, ativo)
+      mapOf("ok" to true, "hora" to hora, "destino" to destino, "ativo" to ativo)
+    }
+
   }
 }

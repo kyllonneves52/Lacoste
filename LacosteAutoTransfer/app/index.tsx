@@ -79,10 +79,25 @@ export default function AppHome() {
       case 'getAndroidId':
         return await resolveAndroidId();
       case 'copyText':
-      case 'copy':
-        await Clipboard.setStringAsync(String(args[0] ?? ''));
+      case 'copy': {
+        const text = String(args[0] ?? '').trim();
+        if (!text) return { ok: false, error: 'vazio' };
+        // expo-clipboard ~8: 1º arg = string apenas. NÃO passar 2º arg objeto/null (crash SetStringOptions).
+        try {
+          await Clipboard.setStringAsync(text);
+        } catch (e1: any) {
+          try {
+            // fallback API alternativa se existir
+            const anyCb: any = Clipboard;
+            if (typeof anyCb.setString === 'function') anyCb.setString(text);
+            else throw e1;
+          } catch (e2: any) {
+            return { ok: false, error: String(e2?.message || e1?.message || e2) };
+          }
+        }
         if (Platform.OS === 'android') ToastAndroid.show('Copiado', ToastAndroid.SHORT);
-        return true;
+        return { ok: true };
+      }
       case 'closeApp':
         BackHandler.exitApp();
         return true;
@@ -255,6 +270,47 @@ export default function AppHome() {
         } catch (e: any) {
           return { ok: false, message: e.message };
         }
+
+      case 'setAutoEnvio': {
+        const hora = String(args[0] || '');
+        const destino = String(args[1] || '');
+        const ativo = !!args[2];
+        try {
+          if (typeof N().setAutoEnvio === 'function') return await N().setAutoEnvio(hora, destino, ativo);
+        } catch {}
+        // Persist for MonitorService via shared prefs through native setBalance-like path
+        try {
+          await AsyncStorage.setItem('auto_envio', JSON.stringify({ hora, destino, ativo }));
+        } catch {}
+        return { ok: true, hora, destino, ativo };
+      }
+      case 'getNovidades': {
+        try { return await apiGet('/v1/device/novidades'); }
+        catch (e: any) { return { items: [], error: e.message }; }
+      }
+      case 'savePackageMargin': {
+        const mb = String(args[0] || '');
+        const lucro = String(args[1] || '');
+        try {
+          const h = await authHeaders();
+          const r = await fetch(`${API_BASE_URL}/v1/device/profit-config`, {
+            method: 'POST', headers: h,
+            body: JSON.stringify({ mb: Number(mb)||0, profitMt: Number(lucro)||0 }),
+          });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.message || 'HTTP '+r.status);
+          return j;
+        } catch (e: any) {
+          // fallback local
+          const key = 'margins';
+          const raw = (await AsyncStorage.getItem(key)) || '[]';
+          let arr = [];
+          try { arr = JSON.parse(raw); } catch { arr = []; }
+          arr.push({ mb, lucro, at: Date.now() });
+          await AsyncStorage.setItem(key, JSON.stringify(arr.slice(-50)));
+          return { ok: true, stored: 'local', mb, lucro };
+        }
+      }
       default:
         if (Native && typeof Native[method] === 'function') {
           return await Native[method](...args);

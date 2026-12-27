@@ -1,0 +1,187 @@
+MAPA 100% — CADA BOTÃO/CONTROLO DO LAYOUT ATUAL
+Mesmo layout. Zero moldura. Cada linha = ligação real.
+========================================================================================
+TELA             | RÓTULO DO BOTÃO                      | JS onclick                               | FUNÇÃO REAL
+----------------------------------------------------------------------------------------
+s-lock           | 📋 COPIAR ANDROID ID                  | copiarAndroidIdLicenca()                 | getAndroidId + copyText
+s-lock           | SALVAR E CONECTAR                    | ativarLicencaReal()                      | activateDevice → POST /v1/device/activate
+s-lock           | closeDrawer()                        | closeDrawer()                            | fecha menu lateral HTML
+s-lock           | ▦　Painel                             | go('painel')                             | navegação interna HTML (mesmo layout)
+s-lock           | ⇄　Operações                          | go('ops')                                | navegação interna HTML (mesmo layout)
+s-lock           | ▣　Pedidos                            | go('pedidos')                            | navegação interna HTML (mesmo layout)
+s-lock           | 🏷　Preços e lucros                    | go('precos')                             | navegação interna HTML (mesmo layout)
+s-lock           | 🔗　Associar dispositivo               | go('associar')                           | navegação interna HTML (mesmo layout)
+s-lock           | 📲　Sistema nativo / SIM               | go('sistema')                            | navegação interna HTML (mesmo layout)
+s-lock           | 🧪　Diagnóstico USSD                   | go('diagnostico')                        | navegação interna HTML (mesmo layout)
+s-lock           | ⚙　Configurações                      | go('config')                             | navegação interna HTML (mesmo layout)
+s-lock           | 💳　Sistema de pagamentos              | go('pagamentos')                         | navegação interna HTML (mesmo layout)
+s-lock           | ✉　SMS e comprovativos                | go('sms')                                | navegação interna HTML (mesmo layout)
+s-lock           | { }　Logs JSON                        | go('logs')                               | navegação interna HTML (mesmo layout)
+s-lock           | 🔔　Notificações                       | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-lock           | ⓘ　Sobre                              | go('sobre')                              | navegação interna HTML (mesmo layout)
+s-lock           | ⏻　Bloqueio                           | go('lock')                               | navegação interna HTML (mesmo layout)
+s-painel         | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-painel         | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-painel         | CONSULTAR SIM 1                      | consultarSaldoLayout(1)                  | consultBalance → UssdTransferManager.consultarSaldo
+s-painel         | CONSULTAR SIM 2                      | consultarSaldoLayout(2)                  | consultBalance → UssdTransferManager.consultarSaldo
+s-painel         | ⇄ Operações                          | go('ops')                                | navegação interna HTML (mesmo layout)
+s-painel         | ⚙ Config                             | go('config')                             | navegação interna HTML (mesmo layout)
+s-painel         | 🏷 Preços                             | go('precos')                             | navegação interna HTML (mesmo layout)
+s-painel         | 💳 Pagamentos                         | go('pagamentos')                         | navegação interna HTML (mesmo layout)
+s-painel         | 📋 COPIAR ID DO DISPOSITIVO           | copiarAndroidId()                        | getAndroidId + copyText
+s-painel         | ○ ATIVAR AUTO-ENVIO                  | toggleAutoEnvioLayout()                  | setAutoEnvio → Prefs.setAutoEnvio (MonitorService)
+s-painel         | Ver novidades                        | carregarNovidadesLayout()                | getNovidades → GET /v1/device/novidades
+s-ops            | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-ops            | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-ops            | Manual                               | opsTab('manual')                         | troca sub-aba operações HTML
+s-ops            | Estado                               | opsTab('estado')                         | troca sub-aba operações HTML
+s-ops            | Consulta                             | opsTab('consulta')                       | troca sub-aba operações HTML
+s-ops            | SMS                                  | opsTab('sms')                            | troca sub-aba operações HTML
+s-ops            | SIM 1                                | escolherSim(this,1)                      | define SIM 1/2 no formulário (dataset.sim)
+s-ops            | SIM 2                                | escolherSim(this,2)                      | define SIM 1/2 no formulário (dataset.sim)
+s-ops            | ENVIAR MB                            | enviarMegasLayout()                      | sendManualTransfer → UssdTransferManager.transferir
+s-ops            | SIM 1                                | escolherSim(this,1)                      | define SIM 1/2 no formulário (dataset.sim)
+s-ops            | SIM 2                                | escolherSim(this,2)                      | define SIM 1/2 no formulário (dataset.sim)
+s-ops            | TRANSFERIR CRÉDITO                   | transferirCreditoLayout()                | sendCreditTransfer → UssdTransferManager.transferirCredito
+s-ops            | SIM 1                                | escolherSim(this,1)                      | define SIM 1/2 no formulário (dataset.sim)
+s-ops            | SIM 2                                | escolherSim(this,2)                      | define SIM 1/2 no formulário (dataset.sim)
+s-ops            | EXECUTAR STOCK                       | executarStockLayout()                    | startStock → MozUssdFacade.startStock
+s-ops            | CONCEDER PERMISSÕES                  | concederPermissoesLayout()               | requestPhonePermission/SMS/Notification → openAppSettings
+s-ops            | ABRIR ACESSIBILIDADE                 | abrirAcessibilidadeLayout()              | openAccessibilitySettings
+s-ops            | ATUALIZAR ESTADO                     | atualizarEstadoLayout()                  | getStatus + getPermissionStatus
+s-ops            | CONSULTAR SIM 1                      | consultarSaldoLayout(1)                  | consultBalance → UssdTransferManager.consultarSaldo
+s-ops            | CONSULTAR SIM 2                      | consultarSaldoLayout(2)                  | consultBalance → UssdTransferManager.consultarSaldo
+s-ops            | PROCESSAR FILA                       | processarFilaSmsLayout()                 | kickSmsQueue
+s-ops            | LIMPAR HISTÓRICO SMS                 | limparSmsLayout()                        | clearSmsHistory
+s-config         | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-config         | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-config         | GUARDAR LIGAÇÃO                      | guardarLigacaoConfig()                   | AsyncStorage API URL + token
+s-config         | RESET SIM 1                          | resetarLimite(1)                         | resetDailyLimit
+s-config         | RESET SIM 2                          | resetarLimite(2)                         | resetDailyLimit
+s-config         | RESETAR AMBOS                        | resetarTodosLimites()                    | resetAllDailyLimits
+s-config         | GUARDAR NÚMEROS FIXOS                | guardarFixosConfig()                     | setFixedNumber SIM1+SIM2
+s-config         | GUARDAR PREFERÊNCIA                  | guardarPreferenciaCredito()              | setCreditSimPreference
+s-config         | −                                    | stepSetting('voiceRate',-.1,.5,2)        | ajusta preferência voz local + guardarPreferenciasVoz
+s-config         | +                                    | stepSetting('voiceRate',.1,.5,2)         | ajusta preferência voz local + guardarPreferenciasVoz
+s-config         | −                                    | stepSetting('voicePitch',-.1,.5,2)       | ajusta preferência voz local + guardarPreferenciasVoz
+s-config         | +                                    | stepSetting('voicePitch',.1,.5,2)        | ajusta preferência voz local + guardarPreferenciasVoz
+s-config         | −                                    | stepSetting('voiceVolume',-5,0,100)      | ajusta preferência voz local + guardarPreferenciasVoz
+s-config         | +                                    | stepSetting('voiceVolume',5,0,100)       | ajusta preferência voz local + guardarPreferenciasVoz
+s-config         | 🔊 OUVIR EXEMPLO                      | ouvirExemploVoz()                        | preferência local (voz)
+s-config         | GUARDAR PREFERÊNCIAS                 | guardarPreferenciasVoz()                 | setSpeechPreferences
+s-config         | GUARDAR NOTIFICAÇÕES                 | guardarNotificacoesConfig()              | setNotificationPreferences
+s-config         | GUARDAR AUTOMAÇÃO SMS                | guardarAutomacaoSmsConfig()              | configureSms
+s-config         | INICIAR MONITOR                      | iniciarMonitorLayout()                   | startBackgroundMonitor → MonitorService
+s-config         | PARAR MONITOR                        | pararMonitorLayout()                     | stopBackgroundMonitor
+s-config         | SINCRONIZAR FCM                      | sincronizarFcmLayout()                   | syncFcm
+s-precos         | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-precos         | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-precos         | ↻ ATUALIZAR GRÁFICO                  | carregarGraficoPacotes()                 | getTopSellingPackages → GET /v1/device/top-packages
+s-precos         | GUARDAR MARGEM                       | guardarMargemLayout()                    | savePackageMargin → POST /v1/device/profit-config
+s-sobre          | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-sobre          | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-sobre          | ABRIR WHATSAPP                       | abrirWhatsAppSuporte()                   | openUrl → wa.me/258848395255
+s-logs           | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-logs           | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-logs           | Operações                            | selecionarLog('operacoes',this)          | filtro local logs
+s-logs           | USSD                                 | selecionarLog('ussd',this)               | filtro local logs
+s-logs           | SMS                                  | selecionarLog('sms',this)                | filtro local logs
+s-logs           | API                                  | selecionarLog('api',this)                | filtro local logs
+s-logs           | Android                              | selecionarLog('android',this)            | filtro local logs
+s-logs           | Pagamentos                           | selecionarLog('pagamentos',this)         | filtro local logs
+s-logs           | ATUALIZAR LOGS                       | atualizarLogs()                          | getDiagnostics / histórico local
+s-logs           | COPIAR JSON                          | copiarLogs()                             | copyText
+s-logs           | LIMPAR LOGS LOCAIS                   | limparLogs()                             | clearDiagnostics local
+s-sms            | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-sms            | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-sms            | GUARDAR CONFIGURAÇÃO SMS             | guardarConfigSmsNovaAba()                | configureSms
+s-sms            | REGISTAR DISPOSITIVO SMS NA API      | registarDispositivoSmsNovaAba()          | registerSmsDevice
+s-sms            | PROCESSAR FILA PENDENTE              | processarFilaSmsNovaAba()                | kickSmsQueue
+s-sms            | ↻ ATUALIZAR DADOS                    | atualizarSmsNovaAba()                    | getSmsConfig + getSmsHistory
+s-sms            | PESQUISAR                            | pesquisarComprovativoNovaAba()           | searchReceiptById
+s-sms            | LIMPAR PESQUISA                      | limparPesquisaNovaAba()                  | limparPesquisaNovaAba (ver chamarNativo no corpo da função)
+s-sms            | ↻ ATUALIZAR                          | atualizarSmsNovaAba()                    | getSmsConfig + getSmsHistory
+s-sms            | ATUALIZAR FILA REGISTADA             | atualizarFilaPagamentos()                | getPaymentQueue
+s-sms            | LIMPAR HISTÓRICO CONCLUÍDO           | limparSmsHistoricoNovaAba()              | clearSmsHistory
+s-pagamentos     | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-pagamentos     | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-pagamentos     | REGISTAR DISPOSITIVO SMS             | registarDispositivoPagamento()           | registerSmsDevice
+s-pagamentos     | GUARDAR CONFIGURAÇÃO                 | guardarConfigPagamento()                 | configureSms + URLs
+s-pagamentos     | APLICAR ESTADO                       | aplicarEstadoPagamento()                 | configureSms paymentEnabled
+s-pagamentos     | PROCESSAR FILA                       | processarFilaPagamento()                 | kickSmsQueue
+s-pagamentos     | PROCESSAR FILA                       | processarFilaSmsLayout()                 | kickSmsQueue
+s-pagamentos     | ATUALIZAR ESTADO                     | atualizarConfigPagamento()               | getSmsConfig
+s-pagamentos     | ATUALIZAR ESTADO                     | atualizarEstadoLayout()                  | getStatus + getPermissionStatus
+s-pagamentos     | PESQUISAR COMPROVATIVO               | pesquisarPagamento()                     | filtro local / searchReceiptById
+s-pagamentos     | ATUALIZAR HISTÓRICO                  | atualizarHistoricoPagamento()            | getSmsHistory
+s-pagamentos     | LIMPAR SMS CONCLUÍDOS                | limparHistoricoPagamento()               | clearSmsHistory
+s-notificacoes   | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-notificacoes   | ATUALIZAR NOTIFICAÇÕES               | carregarNotificacoes()                   | getNotifications
+s-associar       | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-associar       | COPIAR ID                            | copiarAndroidId()                        | getAndroidId + copyText
+s-associar       | PREPARAR ASSOCIAÇÃO NO BOT           | prepararAssociacao()                     | getAndroidId
+s-associar       | ATIVAR DISPOSITIVO                   | ativarAssociacao()                       | activateDevice / requestBotPairing
+s-sistema        | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-sistema        | ATUALIZAR ESTADO                     | atualizarSistemaNativo()                 | getStatus + números fixos
+s-sistema        | ATUALIZAR ESTADO                     | atualizarEstadoLayout()                  | getStatus + getPermissionStatus
+s-sistema        | RESETAR SIM 1                        | resetarLimite(1)                         | resetDailyLimit
+s-sistema        | RESETAR SIM 2                        | resetarLimite(2)                         | resetDailyLimit
+s-sistema        | RESETAR AMBOS                        | resetarTodosLimites()                    | resetAllDailyLimits
+s-sistema        | GUARDAR SIM 1                        | guardarNumeroFixo(1)                     | setFixedNumber
+s-sistema        | GUARDAR SIM 2                        | guardarNumeroFixo(2)                     | setFixedNumber
+s-sistema        | GUARDAR PREFERÊNCIA                  | guardarPreferenciaCredito()              | setCreditSimPreference
+s-diagnostico    | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-diagnostico    | VER EVENTOS                          | atualizarDiagnosticoReal()               | getDiagnostics
+s-diagnostico    | COPIAR JSON                          | copiarDiagnosticoReal()                  | copyText
+s-diagnostico    | LIMPAR DIAGNÓSTICO                   | limparDiagnosticoReal()                  | clearDiagnostics
+s-pedidos        | ☰                                    | openDrawer()                             | abre menu lateral HTML
+s-pedidos        | 🔔                                    | go('notificacoes')                       | navegação interna HTML (mesmo layout)
+s-pedidos        | Todos                                | filtrarPedidos('todos',this)             | filtro local lista pedidos
+s-pedidos        | Pendentes                            | filtrarPedidos('pendente',this)          | filtro local lista pedidos
+s-pedidos        | Em Andamento                         | filtrarPedidos('andamento',this)         | filtro local lista pedidos
+s-pedidos        | Concluídos                           | filtrarPedidos('concluido',this)         | filtro local lista pedidos
+s-pedidos        | ↻ ATUALIZAR PEDIDOS                  | carregarPedidosReal()                    | getOrders → GET /v1/device/orders
+s-pedidos        | Painel                               | go('painel')                             | navegação interna HTML (mesmo layout)
+s-pedidos        | Operações                            | go('ops')                                | navegação interna HTML (mesmo layout)
+s-pedidos        | Pedidos                              | go('pedidos')                            | navegação interna HTML (mesmo layout)
+s-pedidos        | Config                               | go('config')                             | navegação interna HTML (mesmo layout)
+s-pedidos        | Pagamentos                           | go('pagamentos')                         | navegação interna HTML (mesmo layout)
+
+CAMPOS COM ID (ligados às funções):
+  #lockGroupId
+  #lockToken
+  #autoEnvioHora
+  #autoEnvioDestino
+  #opMbQtd
+  #opMbNum
+  #opCredValor
+  #opCredNum
+  #opStockRep
+  #opStockVal
+  #configApiUrl
+  #configDeviceToken
+  #configFixedNum1
+  #configFixedNum2
+  #voiceEnabled
+  #notifyEnabled
+  #notifySales
+  #notifySim
+  #notifySound
+  #smsKeepActive
+  #smsResume
+  #smsWakeSms
+  #smsWakeUssd
+  #margemMb
+  #margemLucro
+  #receiptSearchIdNew
+  #filaPagamentoSearch
+  #payApiUrl
+  #payApiToken
+  #payReceiptId
+  #pairGroup
+  #pairToken
+  #fixedNum1
+  #fixedNum2
+
+BOTÕES SEM onclick: nenhum (verificado por parser).
+alert(): 0 no HTML.

@@ -12,21 +12,34 @@ const Native: any = (() => {
   try { return requireNativeModule('MozUssd'); } catch { return null; }
 })();
 
+let _cachedAndroidId = '';
+
 async function resolveAndroidId(): Promise<string> {
-  // 1) Módulo nativo (Settings.Secure.ANDROID_ID + cache)
+  if (_cachedAndroidId && _cachedAndroidId.length >= 8) return _cachedAndroidId;
+  // 1) Módulo nativo Settings.Secure.ANDROID_ID
   try {
     if (Native && typeof Native.getAndroidId === 'function') {
       const v = await Native.getAndroidId();
       const s = String(v ?? '').trim();
-      if (s.length >= 8) return s;
+      if (s.length >= 8) { _cachedAndroidId = s; return s; }
     }
   } catch {}
-  // 2) Expo Application
+  // 2) Expo Application.androidId
   try {
-    const s = String(Application.androidId || '').trim();
-    if (s.length >= 8) return s;
+    const s = String((Application as any).androidId || '').trim();
+    if (s.length >= 8) { _cachedAndroidId = s; return s; }
   } catch {}
-  return '';
+  // 3) AsyncStorage estável (mesma instalação)
+  try {
+    const key = 'stable_android_id';
+    let s = String((await AsyncStorage.getItem(key)) || '').trim();
+    if (s.length >= 8) { _cachedAndroidId = s; return s; }
+    s = ('loc' + Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 16);
+    await AsyncStorage.setItem(key, s);
+    _cachedAndroidId = s;
+    return s;
+  } catch {}
+  return _cachedAndroidId || '';
 }
 
 
@@ -333,26 +346,27 @@ export default function AppHome() {
 
   const injected = `
     (function(){
-      if (window.__lacosteBridge) return true;
-      window.__lacosteBridge = true;
-      var seq = 0, pending = {};
+      window.__lacostePending = window.__lacostePending || {};
+      window.__lacosteSeq = window.__lacosteSeq || 0;
       window.__nativeResponse = function(id, ok, value) {
-        var p = pending[id] || (window.__lacostePending && window.__lacostePending[id]);
+        var p = window.__lacostePending[id];
         if (!p) return;
-        if (pending[id]) delete pending[id];
-        if (window.__lacostePending && window.__lacostePending[id]) delete window.__lacostePending[id];
+        delete window.__lacostePending[id];
         if (ok) p.resolve(value); else p.reject(new Error((value && value.message) || 'Erro nativo'));
       };
       window.chamarNativo = function(method) {
         var args = Array.prototype.slice.call(arguments, 1);
-        var id = 'm' + (++seq);
+        var id = 'm' + (++window.__lacosteSeq);
         return new Promise(function(resolve, reject) {
-          pending[id] = { resolve: resolve, reject: reject };
+          window.__lacostePending[id] = { resolve: resolve, reject: reject };
           if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
             window.ReactNativeWebView.postMessage(JSON.stringify({ id: id, method: method, args: args }));
-          } else reject(new Error('Bridge indisponível'));
+          } else {
+            reject(new Error('Bridge indisponível'));
+          }
         });
       };
+      window.__lacosteBridge = true;
       // Compat: HTML antigo esperava LacosteNative.getStatus()
       var proxy = new Proxy({}, {
         get: function(_, prop) {
@@ -367,6 +381,23 @@ export default function AppHome() {
     })();
   `;
 
+  const pushAndroidIdToWeb = useCallback(async () => {
+    try {
+      const id = await resolveAndroidId();
+      if (!id || id.length < 8) return;
+      const safe = id.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const js = `(function(){
+        var v='${safe}';
+        window.__androidIdCache=v;
+        ['lockAndroidId','dashboardAndroidId','pairAndroidId'].forEach(function(k){
+          var el=document.getElementById(k); if(el) el.textContent=v;
+        });
+        true;
+      })();`;
+      web.current?.injectJavaScript(js);
+    } catch {}
+  }, []);
+
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }}>
       <WebView
@@ -374,7 +405,15 @@ export default function AppHome() {
         originWhitelist={['*']}
         source={{ html: INDEX_HTML }}
         onMessage={onMessage}
+        onLoadEnd={() => {
+          // 8 tentativas de inject do Android ID (mesma lógica que funcionou)
+          pushAndroidIdToWeb();
+          for (let i = 1; i < 8; i++) {
+            setTimeout(pushAndroidIdToWeb, 400 + (i - 1) * 150);
+          }
+        }}
         injectedJavaScriptBeforeContentLoaded={injected}
+        injectedJavaScript={injected}
         javaScriptEnabled
         domStorageEnabled
         allowFileAccess

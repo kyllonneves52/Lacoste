@@ -681,34 +681,36 @@ async function limparSmsLayout(){if(!confirm('Limpar histórico SMS concluído?'
 function opsTab(id){['manual','estado','consulta','sms'].forEach(x=>{let e=document.getElementById('ot-'+x);if(e)e.style.display=x===id?'block':'none'});document.querySelectorAll('#opsTabs button').forEach(b=>b.classList.toggle('on',b.dataset.ot===id))}
 function chamarNativo(nome){
   var args=Array.prototype.slice.call(arguments,1);
-  // Bridge React Native WebView (app/index.tsx). NÃO usar window.LacosteNative inexistente.
+  if(!window.__lacostePending) window.__lacostePending={};
+  if(!window.__lacosteSeq) window.__lacosteSeq=0;
+  // Handler único (não recriar a cada chamada)
+  if(typeof window.__nativeResponse!=='function' || !window.__lacosteBridgeHandler){
+    window.__lacosteBridgeHandler=true;
+    window.__nativeResponse=function(rid,ok,value){
+      var p=window.__lacostePending[rid];
+      if(!p) return;
+      delete window.__lacostePending[rid];
+      if(ok) p.resolve(value); else p.reject(new Error((value&&value.message)||'Erro nativo'));
+    };
+  }
   if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
     return new Promise(function(resolve,reject){
-      if(!window.__lacostePending) window.__lacostePending={};
-      if(!window.__lacosteSeq) window.__lacosteSeq=0;
       var id='h'+(++window.__lacosteSeq);
       window.__lacostePending[id]={resolve:resolve,reject:reject};
-      window.__nativeResponse=function(rid,ok,value){
-        var p=window.__lacostePending[rid];
-        if(!p)return;
-        delete window.__lacostePending[rid];
-        if(ok)p.resolve(value); else p.reject(new Error((value&&value.message)||'Erro nativo'));
-      };
       try{
         window.ReactNativeWebView.postMessage(JSON.stringify({id:id,method:nome,args:args}));
-      }catch(e){delete window.__lacostePending[id];reject(e);}
+      }catch(e){ delete window.__lacostePending[id]; reject(e); }
     });
   }
-  // Fallback interfaces nativas antigas (se existirem no APK)
   try{
     var b=window.LacosteNative||window.Android||window.LacosteAuto;
     if(b&&typeof b[nome]==='function'){
       var r=b[nome].apply(b,args);
-      if(r&&typeof r.then==='function')return r;
+      if(r&&typeof r.then==='function') return r;
       return Promise.resolve(r);
     }
   }catch(e){}
-  return Promise.reject(new Error('Método nativo '+nome+' não disponível no APK (bridge WebView inativo).'));
+  return Promise.reject(new Error('Método nativo '+nome+' não disponível (bridge inativo)'));
 }
 window.chamarNativo=chamarNativo;
 // Proxy para código que ainda faz LacosteNative.xxx(...)
@@ -769,16 +771,29 @@ function setOpStatus(msg, kind){
 }
 
 async function obterAndroidIdAtual(){
+  function pintar(valor){
+    ['dashboardAndroidId','pairAndroidId','lockAndroidId'].forEach(function(k){
+      var el=document.getElementById(k); if(el) el.textContent=valor;
+    });
+    try{ window.__androidIdCache=valor; }catch(e){}
+  }
+  // Cache já injectado pelo app (onLoadEnd)
+  try{
+    var c=String(window.__androidIdCache||'').trim();
+    if(c.length>=8){ pintar(c); return c; }
+  }catch(e){}
+  // 8 tentativas (como na correção que funcionou)
   var lastErr='';
   for(var tentativa=0;tentativa<8;tentativa++){
     try{
+      if(!(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage)){
+        await new Promise(function(r){setTimeout(r,400+tentativa*150)});
+        continue;
+      }
       var id=await chamarNativo('getAndroidId');
       var valor=String(id==null?'':id).trim();
       if(valor.length>=8){
-        ['dashboardAndroidId','pairAndroidId','lockAndroidId'].forEach(function(k){
-          var el=document.getElementById(k); if(el) el.textContent=valor;
-        });
-        try{window.__androidIdCache=valor}catch(e){}
+        pintar(valor);
         return valor;
       }
       lastErr='resposta vazia';
@@ -895,9 +910,11 @@ async function atualizarResumoReal(){
 
 window.addEventListener('load',function(){
   atualizarBannerLicenca(); atualizarResumoReal();
-  // Android ID imediatamente (ecrã de bloqueio) + retries
+  // Android ID: 8 tentativas internas + várias chamadas no load (como antes)
   obterAndroidIdAtual().catch(function(){});
+  setTimeout(function(){ obterAndroidIdAtual().catch(function(){}); }, 400);
   setTimeout(function(){ obterAndroidIdAtual().catch(function(){}); }, 800);
+  setTimeout(function(){ obterAndroidIdAtual().catch(function(){}); }, 1500);
   setTimeout(function(){
     initConfigPrefs();
     carregarGraficoPacotes();

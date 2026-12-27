@@ -103,7 +103,7 @@ label{display:block;font-size:12px;color:var(--mu);font-weight:600;margin:8px 0 
     <label>Token do dispositivo</label>
     <input class="input" id="lockToken" placeholder="Cola o token do .sacar / aluguer"/>
     <button class="btn red full" style="margin-top:14px" id="btnActivateLock" onclick="ativarLicencaReal()">SALVAR E CONECTAR</button>
-    <p class="muted" id="lockErr" style="text-align:center;color:#ef4444;margin-top:8px"></p>
+    <p class="muted" id="lockErr" style="text-align:center;color:#ef4444;margin-top:10px;min-height:20px;font-size:13px;padding:0 8px"></p>
     <p class="muted" style="text-align:center;margin-top:12px">Validação ≤ 2s · sem expiração futura não entra</p>
   </div>
   <div class="foot">Lacoste Auto Transfer · Moçambique</div>
@@ -683,34 +683,32 @@ function chamarNativo(nome){
   var args=Array.prototype.slice.call(arguments,1);
   if(!window.__lacostePending) window.__lacostePending={};
   if(!window.__lacosteSeq) window.__lacosteSeq=0;
-  // Handler único (não recriar a cada chamada)
   if(typeof window.__nativeResponse!=='function' || !window.__lacosteBridgeHandler){
     window.__lacosteBridgeHandler=true;
     window.__nativeResponse=function(rid,ok,value){
       var p=window.__lacostePending[rid];
       if(!p) return;
       delete window.__lacostePending[rid];
+      try{ clearTimeout(p.timer); }catch(e){}
       if(ok) p.resolve(value); else p.reject(new Error((value&&value.message)||'Erro nativo'));
     };
   }
   if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
     return new Promise(function(resolve,reject){
       var id='h'+(++window.__lacosteSeq);
-      window.__lacostePending[id]={resolve:resolve,reject:reject};
+      var timer=setTimeout(function(){
+        if(window.__lacostePending[id]){
+          delete window.__lacostePending[id];
+          reject(new Error('Sem resposta do app ('+nome+') — recompila o APK ou tenta de novo'));
+        }
+      }, 15000);
+      window.__lacostePending[id]={resolve:resolve,reject:reject,timer:timer};
       try{
         window.ReactNativeWebView.postMessage(JSON.stringify({id:id,method:nome,args:args}));
-      }catch(e){ delete window.__lacostePending[id]; reject(e); }
+      }catch(e){ clearTimeout(timer); delete window.__lacostePending[id]; reject(e); }
     });
   }
-  try{
-    var b=window.LacosteNative||window.Android||window.LacosteAuto;
-    if(b&&typeof b[nome]==='function'){
-      var r=b[nome].apply(b,args);
-      if(r&&typeof r.then==='function') return r;
-      return Promise.resolve(r);
-    }
-  }catch(e){}
-  return Promise.reject(new Error('Método nativo '+nome+' não disponível (bridge inativo)'));
+  return Promise.reject(new Error('Bridge nativo indisponível. Usa o APK compilado (não browser).'));
 }
 window.chamarNativo=chamarNativo;
 // Proxy para código que ainda faz LacosteNative.xxx(...)
@@ -859,7 +857,8 @@ function readPrefInputs(){let p=prefGet();Object.keys(prefDefaults).forEach(k=>{
 async function guardarPreferenciasVoz(){let p=readPrefInputs();prefSave(p);try{await chamarNativo('setSpeechPreferences',JSON.stringify({enabled:p.voiceEnabled,language:p.voiceLanguage,rate:p.voiceRate,pitch:p.voicePitch,volume:p.voiceVolume}))}catch(e){}setOpStatus('Preferências de voz guardadas neste dispositivo.','ok');}
 function ouvirExemploVoz(){let p=readPrefInputs();if(!p.voiceEnabled){setOpStatus('Ativa a voz primeiro.','ok');return}if(!('speechSynthesis'in window)){setOpStatus('Leitura de voz não disponível neste navegador.','ok');return}let u=new SpeechSynthesisUtterance('Olá. Este é um exemplo de leitura dos avisos do Lacoste Auto.');u.lang='pt-BR';u.rate=p.voiceRate;u.pitch=p.voicePitch;u.volume=p.voiceVolume/100;speechSynthesis.cancel();speechSynthesis.speak(u)}
 async function guardarNotificacoesConfig(){let p=readPrefInputs();prefSave(p);try{await chamarNativo('setNotificationPreferences',JSON.stringify({enabled:p.notifyEnabled,sales:p.notifySales,simChange:p.notifySim,sound:p.notifySound}))}catch(e){}setOpStatus('Preferências de notificações guardadas.','ok');}
-async function guardarAutomacaoSmsConfig(){let p=readPrefInputs();prefSave(p);try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,enabled:p.smsKeepActive,backgroundEnabled:p.smsKeepActive,resumeAfterBoot:p.smsResume,wakeOnSms:p.smsWakeSms,wakeOnUssdPending:p.smsWakeUssd}));if(p.smsKeepActive)await chamarNativo('startBackgroundMonitor')}catch(e){setOpStatus('Preferências guardadas (algumas só locais)','ok');
+async function guardarAutomacaoSmsConfig(){let p=readPrefInputs();prefSave(p);try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,enabled:p.smsKeepActive,backgroundEnabled:p.smsKeepActive,resumeAfterBoot:p.smsResume,wakeOnSms:p.smsWakeSms,wakeOnUssdPending:p.smsWakeUssd}));if(p.smsKeepActive)await chamarNativo('startBackgroundMonitor')}catch(e){setOpStatus('Preferências guardadas (algumas só locais)','ok');}
+}
 async function guardarLigacaoConfig(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,url:configApiUrl.value.trim(),apiKey:configDeviceToken.value.trim()}));setOpStatus('Ligação guardada.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
 async function guardarFixosConfig(){try{await chamarNativo('setFixedNumber',1,configFixedNum1.value.trim());await chamarNativo('setFixedNumber',2,configFixedNum2.value.trim());setOpStatus('Números fixos guardados.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
 async function guardarConfigSmsNovaAba(){try{let c=await chamarNativo('getSmsConfig');await chamarNativo('configureSms',JSON.stringify({...c,paymentEnabled:true,enabled:true,backgroundEnabled:true}));await atualizarSmsNovaAba();setOpStatus('Configuração SMS guardada.','ok')}catch(e){setOpStatus(e.message||String(e),'err')}}
@@ -969,19 +968,37 @@ async function abrirWhatsAppSuporte(){
   }
 }
 async function ativarLicencaReal(){
-  var err=document.getElementById('lockErr'); if(err) err.textContent='';
+  var err=document.getElementById('lockErr');
+  var btn=document.getElementById('btnActivateLock');
+  function msg(t, ok){
+    if(!err) return;
+    err.style.color = ok ? '#81c784' : '#ef4444';
+    err.textContent = t || '';
+  }
   var groupId=String((document.getElementById('lockGroupId')||{}).value||'').trim();
   var token=String((document.getElementById('lockToken')||{}).value||'').trim();
-  if(!token||token.length<8){ if(err) err.textContent='Token inválido.'; return; }
-  if(err) err.textContent='A validar…';
+  if(!token || token.length<8){
+    msg('Cola o token do .sacar (mínimo 8 caracteres).', false);
+    return;
+  }
+  if(!groupId){
+    msg('Cola o ID do grupo WhatsApp (ex: 120363…@g.us).', false);
+    // group optional on some APIs — still warn but continue if user wants
+  }
+  if(btn){ btn.disabled=true; btn.textContent='A VALIDAR…'; }
+  msg('A validar token na API…', true);
   try{
     var r=await chamarNativo('activateDevice', token, groupId);
-    if(r&&r.ok===false) throw new Error(r.message||'Ativação recusada');
+    if(!r || r.ok===false) throw new Error((r&&(r.message||r.error))||'Ativação recusada');
     try{ localStorage.setItem('lacoste_session','1'); }catch(e){}
     try{ await obterAndroidIdAtual(); }catch(e){}
-    if(err) err.textContent='';
-    go('painel');
-  }catch(e){ if(err) err.textContent=e.message||String(e); }
+    msg('Ativado com sucesso. A abrir painel…', true);
+    if(btn){ btn.disabled=false; btn.textContent='SALVAR E CONECTAR'; }
+    setTimeout(function(){ go('painel'); try{atualizarBannerLicenca();atualizarResumoReal();}catch(e){} }, 400);
+  }catch(e){
+    msg((e&&e.message)||String(e), false);
+    if(btn){ btn.disabled=false; btn.textContent='SALVAR E CONECTAR'; }
+  }
 }
 (async function bootSession(){
   try{

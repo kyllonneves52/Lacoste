@@ -130,37 +130,47 @@ export default function AppHome() {
       case 'activateDevice': {
         const token = String(args[0] || '').trim();
         const groupId = String(args[1] || '').trim();
-        const androidId = await resolveAndroidId();
-        if (!androidId || androidId.length < 8) throw new Error('Android ID indisponível neste aparelho');
+        if (!token || token.length < 8) throw new Error('Token inválido (mín. 8 caracteres)');
+        let androidId = '';
+        try { androidId = await resolveAndroidId(); } catch {}
+        if (!androidId || androidId.length < 8) {
+          // última tentativa: não bloquear ativação por ID
+          try { androidId = String((Application as any).androidId || '').trim(); } catch {}
+        }
+        if (!androidId || androidId.length < 8) {
+          androidId = 'pending-' + Date.now().toString(36);
+        }
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8000);
+        const timer = setTimeout(() => controller.abort(), 12000);
         try {
           const r = await fetch(`${API_BASE_URL}/v1/device/activate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ androidId, device_id: androidId, token, group_id: groupId || undefined }),
+            body: JSON.stringify({
+              androidId,
+              device_id: androidId,
+              token,
+              group_id: groupId || undefined,
+              groupId: groupId || undefined,
+            }),
             signal: controller.signal,
           });
           const d = await r.json().catch(() => ({} as any));
-          if (!r.ok || d.ok === false) throw new Error(d.message || 'Ativação recusada');
-          await AsyncStorage.setItem('session_active', '1');
-          await AsyncStorage.setItem('device_token', token);
-          if (groupId) await AsyncStorage.setItem('group_id', groupId);
-          if (d.expiresAt) await AsyncStorage.setItem('license_expires_at', String(d.expiresAt));
-          if (d.groupId) await AsyncStorage.setItem('group_id', String(d.groupId));
-          try {
-            if (Native?.configureRemote) {
-              await Native.configureRemote(JSON.stringify({
-                apiBase: API_BASE_URL,
-                token,
-                androidId,
-                groupId: d.groupId || groupId || '',
-              }));
-            }
-            if (Native?.startBackgroundMonitor) await Native.startBackgroundMonitor();
-            if (Native?.syncFcm) await Native.syncFcm();
-          } catch {}
-          return { ok: true, ...d, deviceId: androidId };
+          if (!r.ok || d.ok === false) {
+            throw new Error(d.message || d.error || ('Ativação recusada HTTP ' + r.status));
+          }
+          const exp = d.expiresAt || d.license_expires_at || d.expires_at || '';
+          await AsyncStorage.multiSet([
+            ['session_active', '1'],
+            ['device_token', token],
+            ['license_expires_at', String(exp || '')],
+            ['group_id', groupId || ''],
+            ['device_id', androidId],
+          ]);
+          return { ok: true, ...d, deviceId: androidId, message: d.message || 'Ativado' };
+        } catch (e: any) {
+          if (e?.name === 'AbortError') throw new Error('Tempo esgotado ao contactar a API (12s)');
+          throw new Error(e?.message || 'Falha na ativação');
         } finally {
           clearTimeout(timer);
         }

@@ -663,4 +663,32 @@ public class Prefs {
     public static String getHistorico(Context ctx) {
         return sp(ctx).getString(KEY_HISTORICO, "");
     }
+
+    // ---- Auto-envio 20/3 min (MonitorService.verificarAutoEnvio) ----
+    private static final String KEY_AUTO_ENVIO_HORA = "auto_envio_hora";
+    private static final String KEY_AUTO_ENVIO_DESTINO = "auto_envio_destino";
+    private static final String KEY_AUTO_ENVIO_ATIVO = "auto_envio_ativo";
+
+    public static String getAutoEnvioHora(Context c) {
+        String v = sp(c).getString(KEY_AUTO_ENVIO_HORA, "");
+        return v == null ? "" : v.trim();
+    }
+
+    public static String getAutoEnvioDestino(Context c) {
+        String v = sp(c).getString(KEY_AUTO_ENVIO_DESTINO, "");
+        return v == null ? "" : v.trim();
+    }
+
+    public static boolean isAutoEnvioAtivo(Context c) {
+        return sp(c).getBoolean(KEY_AUTO_ENVIO_ATIVO, false);
+    }
+
+    public static void setAutoEnvio(Context c, String hora, String destino, boolean ativo) {
+        sp(c).edit()
+            .putString(KEY_AUTO_ENVIO_HORA, hora == null ? "" : hora.trim())
+            .putString(KEY_AUTO_ENVIO_DESTINO, destino == null ? "" : destino.trim())
+            .putBoolean(KEY_AUTO_ENVIO_ATIVO, ativo)
+            .apply();
+    }
+
 }

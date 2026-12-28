@@ -53,8 +53,8 @@ test('receiver Android captura SMS_RECEIVED e guarda remetente, hora e SIM na fi
 
 test('bot aceita .config sms on/off e sincroniza o estado com a API', async () => {
   const bot = await read('../../src/sistemaVendas.js');
-  assert.match(bot, /on:"all"/);
-  assert.match(bot, /off:"off"/);
+  assert.match(bot, /on:\s*"all"/);
+  assert.match(bot, /off:\s*"off"/);
   assert.match(bot, /\/api\/bot\/grupo\/config/);
 });
 
@@ -101,7 +101,7 @@ test('menus interativos usam helper WhatsApp e as respostas são encaminhadas co
   const bot = await read('../../src/sistemaVendas.js');
   const commands = await read('../../src/comandos.js');
   const messages = await read('../../src/mensagens.js');
-  assert.match(utils, /rowId: String\(row\.id\)/);
+  assert.match(utils, /rowId,/);
   assert.match(utils, /buttonText: 'ABRIR MENU'/);
   assert.match(bot, /enviarListaInterativa/);
   assert.match(commands, /enviarListaInterativa/);

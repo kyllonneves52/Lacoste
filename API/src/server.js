@@ -88,7 +88,7 @@ async function notifyDevice(deviceId,data){
 
 // Token partilhado com 03-BOT/src/sistemaVendas.js. Mantido diretamente no código,
 // conforme a configuração solicitada; não depende de .env para autenticar o bot.
-const BOT_TOKEN = String(process.env.LACOSTE_BOT_TOKEN || process.env.BOT_TOKEN || "lacoste_bot_kyllon_2026_xyz_789");
+const BOT_TOKEN = String(process.env.LACOSTE_BOT_TOKEN || process.env.BOT_TOKEN || process.env.LACOSTE_API_TOKEN || "lacoste_bot_kyllon_2026_xyz_789");
 const auth=(kind)=> (req,res,next)=>{const expected=kind==='BOT'?BOT_TOKEN:process.env[kind+'_TOKEN'];const bearer=req.headers.authorization===`Bearer ${expected}`;const botHeader=kind==='BOT'&&req.headers['x-bot-token']===expected;if(!expected||(!bearer&&!botHeader))return res.status(401).json({error:'unauthorized'});next()};
 const admin=auth('ADMIN'),device=auth('DEVICE'),bot=auth('BOT');
 const deviceScoped=async(req,res,next)=>{try{

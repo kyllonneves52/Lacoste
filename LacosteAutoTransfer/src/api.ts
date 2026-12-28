@@ -1,7 +1,32 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Endereço oficial e único da API LACOSTE AUTO. Não usar IP nem URL guardado antigo.
-export const API_BASE_URL = 'http://fi19.bot-hosting.cloud:25544';
+// URL pública da API. Aceita HTTP e HTTPS porque alguns alojamentos fornecem
+// endereço direto HTTP (host:porta). Definir EXPO_PUBLIC_API_URL antes de compilar.
+// Exemplo: EXPO_PUBLIC_API_URL=http://HOST-DA-API:PORTA
+const RAW_API_BASE_URL = String(
+  process.env.EXPO_PUBLIC_API_URL ||
+  process.env.LACOSTE_API_URL ||
+  'http://fi19.bot-hosting.cloud:25544'
+).trim();
+
+function normalizeApiBaseUrl(value: string): string {
+  const raw = String(value || '').trim();
+  if (!/^https?:\/\//i.test(raw)) {
+    throw new Error('URL da API inválida. Usa http:// ou https:// e o endereço/porta fornecido pelo alojamento.');
+  }
+  let parsed: URL;
+  try { parsed = new URL(raw); }
+  catch { throw new Error('URL da API inválida. Confirma o endereço HTTP/HTTPS fornecido pelo alojamento.'); }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Protocolo inválido: a API só aceita HTTP ou HTTPS.');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error('URL da API não deve conter credenciais, parâmetros ou fragmentos.');
+  }
+  return parsed.toString().replace(/\/+$/, '');
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(RAW_API_BASE_URL);
 // Timeout único: evita que o teste de saúde falhe prematuramente em redes móveis lentas.
 const API_TIMEOUT_MS = 20000;
 const API_TIMEOUT_ACTIVATE_MS = 25000;

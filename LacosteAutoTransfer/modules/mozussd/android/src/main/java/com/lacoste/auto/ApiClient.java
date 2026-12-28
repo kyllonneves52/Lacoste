@@ -139,25 +139,10 @@ public class ApiClient {
      * do dispositivo; o servidor recusava a sincronização e o FCM ficava vazio.
      */
     public static void sincronizarFcmAgora(final Context ctx) {
-        // Firebase/FCM é inicializado pelo módulo nativo actual do Lacoste.
-        new Thread(() -> {
-            try {
-                FirebaseConfig.inicializar(ctx.getApplicationContext());
-                String fcm = Tasks.await(
-                        com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken(),
-                        15,
-                        TimeUnit.SECONDS
-                );
-                if (fcm != null && !fcm.trim().isEmpty()) {
-                    Prefs.setFcmToken(ctx, fcm.trim());
-                    registarTokenPush(ctx, fcm.trim());
-                } else {
-                    AppLog.add(ctx, TAG, "FCM: token vazio.");
-                }
-            } catch (Exception e) {
-                AppLog.add(ctx, TAG, "FCM: não foi possível obter/sincronizar token: " + e.getMessage());
-            }
-        }).start();
+        // Single source of truth: LacostePushService handles token retrieval,
+        // retries and registration. Avoid duplicate Firebase Installations requests.
+        try { expo.modules.mozussd.LacostePushService.sync(ctx.getApplicationContext()); }
+        catch (Throwable e) { AppLog.add(ctx, TAG, "FCM sync delegado falhou: " + e.getMessage()); }
     }
 
     public static void registarTokenPush(final Context ctx, final String fcmToken) {

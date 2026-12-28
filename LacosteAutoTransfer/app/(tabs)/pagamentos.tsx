@@ -29,9 +29,14 @@ export default function Pagamentos() {
       const token = await AsyncStorage.getItem('device_token');
       const id = String((Native?.getAndroidId ? await Native.getAndroidId() : null) || Application.androidId || '');
       if (!token || !id) throw new Error('Dispositivo não ativado.');
-      const response = await fetch(API_BASE_URL + '/v1/device/payment-queue', { headers: { Authorization: `Bearer ${token}`, 'x-android-id': id, Accept: 'application/json' } });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      let response: Response;
+      try {
+        response = await fetch(API_BASE_URL + '/v1/device/payment-queue', { headers: { Authorization: `Bearer ${token}`, 'x-android-id': id, Accept: 'application/json' }, signal: controller.signal });
+      } finally { clearTimeout(timer); }
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.message || data.error || 'Falha ao consultar pagamentos.');
+      if (!response.ok) throw new Error(`${data.message || data.error || 'Falha ao consultar pagamentos.'} (rota: GET /v1/device/payment-queue, HTTP ${response.status})`);
       setPending(Array.isArray(data.items) ? data.items : []);
       fb('Pagamentos atualizados.');
     } catch (e: any) { fb(e?.message || String(e), true); }

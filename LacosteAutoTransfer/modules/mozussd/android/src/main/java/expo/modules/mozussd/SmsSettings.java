@@ -17,7 +17,12 @@ public final class SmsSettings {
     public final JSONObject raw(Context c) {
         try {
             String s = prefs(c).getString("config", "{}");
-            return new JSONObject(s == null || s.isEmpty() ? "{}" : s);
+            JSONObject cfg = new JSONObject(s == null || s.isEmpty() ? "{}" : s);
+            if (!SmsDeliveryPolicy.DEFAULT_URL.equals(cfg.optString("url", ""))) {
+                cfg.put("url", SmsDeliveryPolicy.DEFAULT_URL);
+                prefs(c).edit().putString("config", cfg.toString()).apply();
+            }
+            return cfg;
         } catch (Exception e) {
             return new JSONObject();
         }
@@ -55,9 +60,7 @@ public final class SmsSettings {
     public final JSONObject view(Context c) {
         JSONObject raw = raw(c);
         try {
-            String url = raw.optString("url");
-            if (url == null || url.trim().isEmpty()) url = SmsDeliveryPolicy.DEFAULT_URL;
-            raw.put("url", url);
+            raw.put("url", SmsDeliveryPolicy.DEFAULT_URL);
             raw.put("hasApiKey", !raw.optString("encryptedKey").isEmpty());
             raw.remove("encryptedKey");
             raw.remove("apiKey");
@@ -86,9 +89,9 @@ public final class SmsSettings {
                     cur.put(k, input.get(k));
                 }
             }
-            if (cur.has("url")) {
-                cur.put("url", SmsDeliveryPolicy.INSTANCE.destination(cur.optString("url"), cur.optBoolean("allowHttp")));
-            }
+            // The SMS/payment receiver must always use the Lacoste API endpoint.
+            // Migrate stale URLs already stored on the device as well as new settings.
+            cur.put("url", SmsDeliveryPolicy.DEFAULT_URL);
             if (input != null && input.has("apiKey")) {
                 String key = input.optString("apiKey", "").trim();
                 if (!key.isEmpty()) cur.put("encryptedKey", SmsSecrets.INSTANCE.seal(key));

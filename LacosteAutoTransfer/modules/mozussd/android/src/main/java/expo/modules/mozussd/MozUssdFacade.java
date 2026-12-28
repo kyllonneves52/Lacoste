@@ -481,7 +481,6 @@ public final class MozUssdFacade {
         cfg.put("deviceId", rp.getString("deviceId", ""));
       boolean started = LegacyOrderBridge.configureAndStart(c.getApplicationContext(), cfg);
       ok = started;
-      try { com.lacoste.auto.ApiClient.sincronizarFcmAgora(c.getApplicationContext()); } catch (Throwable ignored) {}
     } catch (Throwable t) {
       android.util.Log.w("MozUssdFacade", "startBackgroundMonitor bridge: " + t.getMessage());
     }

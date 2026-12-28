@@ -28,7 +28,7 @@ function normalizeApiBaseUrl(value: string): string {
 
 export const API_BASE_URL = normalizeApiBaseUrl(RAW_API_BASE_URL);
 // Timeout único: evita que o teste de saúde falhe prematuramente em redes móveis lentas.
-const API_TIMEOUT_MS = 20000;
+const API_TIMEOUT_MS = 30000;
 const API_TIMEOUT_ACTIVATE_MS = 25000;
 
 let preferredBase: string | null = null;
@@ -104,7 +104,7 @@ async function request(path: string, method = 'GET', body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.message || data.error || `API respondeu HTTP ${r.status}`);
+  if (!r.ok) throw new Error(`${data.message || data.error || `API respondeu HTTP ${r.status}`} (rota: ${method} ${path}, HTTP ${r.status})`);
   return data;
 }
 
@@ -246,11 +246,13 @@ export const api = {
   history: async (phone: string) => request(`/v1/device/history/${encodeURIComponent(phone)}`),
   nextTask: async () => {
     const c = await config();
-    return request(`/v1/tasks/next?device_id=${encodeURIComponent(c.id)}`);
+    return request(`/devices/${encodeURIComponent(c.id)}/pull`, 'POST', { ready: true });
   },
   submitResult: async (id: string, status: string, result: any) => {
     const c = await config();
-    return request(`/v1/tasks/${encodeURIComponent(id)}/result`, 'POST', { status, result, device_id: c.id });
+    const normalized = String(status || '').toLowerCase();
+    const state = normalized === 'completed' || normalized === 'success' ? 'COMPLETED' : normalized === 'failed' ? 'FAILED' : normalized === 'cancelled' ? 'CANCELLED' : normalized === 'uncertain' ? 'UNKNOWN' : normalized === 'running' ? 'RUNNING' : normalized === 'received' ? 'RECEIVED' : 'PENDING';
+    return request(`/devices/${encodeURIComponent(c.id)}/result`, 'POST', { jobId: id, state, result: result || {}, device_id: c.id });
   },
   reportSims: async (sims: any[]) => {
     const c = await config();

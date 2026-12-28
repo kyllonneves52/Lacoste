@@ -25,11 +25,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class LacostePushService extends android.app.Service {
     private static final String TAG = "LacosteFCM";
     private static final AtomicBoolean SYNCING = new AtomicBoolean(false);
+    private static volatile long nextSyncAt = 0L;
+    private static volatile long retryDelayMs = 60000L;
+    private static final java.util.concurrent.ExecutorService FCM_EXECUTOR = Executors.newSingleThreadExecutor();
 
     /** Obtém token FCM real e envia à API. Seguro chamar várias vezes. */
     public static void sync(Context context) {
         final Context app = context.getApplicationContext();
-        Executors.newSingleThreadExecutor().execute(() -> {
+        if (System.currentTimeMillis() < nextSyncAt) return;
+        FCM_EXECUTOR.execute(() -> {
+            if (System.currentTimeMillis() < nextSyncAt) return;
             if (!SYNCING.compareAndSet(false, true)) {
                 Log.i(TAG, "sync already in progress");
                 return;
@@ -51,7 +56,14 @@ public class LacostePushService extends android.app.Service {
                     try { Thread.sleep(1500L * attempt); } catch (InterruptedException ignored) {}
                 }
                 if (token == null || token.length() <= 20) {
-                    Log.w(TAG, "FCM token unavailable after retries" + (last != null ? (": " + last.getMessage()) : ""));
+                    long waitMs = retryDelayMs;
+                    nextSyncAt = System.currentTimeMillis() + waitMs;
+                    retryDelayMs = Math.min(30L * 60L * 1000L, retryDelayMs * 2L);
+                    String detail = last != null ? String.valueOf(last.getMessage()) : "";
+                    if (detail.contains("FIS_AUTH_ERROR")) {
+                        Log.e(TAG, "FCM FIS_AUTH_ERROR: Firebase rejeitou a autenticação de instalações. Verificar API key/restrições e Firebase Installations API no projeto lacoste-auto.");
+                    }
+                    Log.w(TAG, "FCM token unavailable; retry scheduled in " + (waitMs / 1000L) + "s" + (last != null ? (": " + detail) : ""));
                     return;
                 }
                 // Rejeita placeholders óbvios
@@ -61,8 +73,12 @@ public class LacostePushService extends android.app.Service {
                     return;
                 }
                 registerToken(app, token);
+                retryDelayMs = 60000L;
+                nextSyncAt = 0L;
             } catch (Throwable t) {
-                Log.w(TAG, "sync failed: " + t.getClass().getSimpleName() + " " + t.getMessage());
+                nextSyncAt = System.currentTimeMillis() + retryDelayMs;
+                retryDelayMs = Math.min(30L * 60L * 1000L, retryDelayMs * 2L);
+                Log.w(TAG, "sync failed; retry scheduled: " + t.getClass().getSimpleName() + " " + t.getMessage());
             } finally {
                 SYNCING.set(false);
             }

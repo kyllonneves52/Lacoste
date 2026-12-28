@@ -380,8 +380,13 @@ public class MonitorService extends Service {
         String tipo =
                 pedido.optString(
                         "tipo",
-                        "megas"
+                        pedido.optString("type", "megas")
                 );
+
+        if ("stock".equalsIgnoreCase(tipo) || pedido.optBoolean("stockAutomation", false)) {
+            processarPedidoStock(ctx, pedido, pedidoId);
+            return;
+        }
 
         if ("credito".equalsIgnoreCase(tipo)) {
 
@@ -479,6 +484,41 @@ public class MonitorService extends Service {
                 quantidadeMB,
                 1
         );
+    }
+
+    private void processarPedidoStock(Context ctx, JSONObject pedido, String pedidoId) {
+        if (processandoPedido) return;
+        int repetitions = pedido.optInt("stockRepetitions", pedido.optInt("repetitions", pedido.optInt("quantidadeMB", 1)));
+        String target = pedido.optString("stockTarget", pedido.optString("targetValue", pedido.optString("valorMT", "")));
+        int sim = pedido.optInt("simPreference", pedido.optInt("sim", Prefs.getSimAtivo(ctx)));
+        if (sim != 1 && sim != 2) sim = 1;
+        if (repetitions < 1 || repetitions > 100 || target == null || !target.matches("[0-9]{1,8}")) {
+            ApiClient.falharPedido(ctx, pedidoId, "Dados de STOCK inválidos: repetições/valor ausentes.");
+            return;
+        }
+        processandoPedido = true;
+        final int simFinal = sim;
+        AppLog.add(ctx, TAG, "STOCK recebido pelo MonitorService: " + repetitions + " ciclos, valor=" + target + ", SIM=" + simFinal + ", pedido=" + pedidoId);
+        UssdAccessibilityService.iniciarStock(ctx, repetitions, target, simFinal, new UssdAccessibilityService.StockCallback() {
+            @Override public void onComplete(boolean success, String summary) {
+                if (success) {
+                    Prefs.marcarPedidoEntregue(ctx, pedidoId);
+                    ApiClient.concluirPedido(ctx, pedidoId, ok -> {
+                        AppLog.add(ctx, TAG, "STOCK concluído e reportado ao API pedido=" + pedidoId + " api=" + ok + " | " + summary);
+                        liberarProcessamentoDepois(ctx, pedidoId, true);
+                    });
+                } else {
+                    ApiClient.falharPedido(ctx, pedidoId, summary == null || summary.isEmpty() ? "STOCK não concluído." : summary);
+                    AppLog.add(ctx, TAG, "STOCK falhou pedido=" + pedidoId + " | " + summary);
+                    liberarProcessamentoDepois(ctx, pedidoId, false);
+                }
+            }
+            @Override public void onError(String reason) {
+                ApiClient.falharPedido(ctx, pedidoId, "STOCK não iniciado: " + reason);
+                AppLog.add(ctx, TAG, "STOCK não iniciado pedido=" + pedidoId + " | " + reason);
+                liberarProcessamentoDepois(ctx, pedidoId, false);
+            }
+        });
     }
 
     private void processarPedidoCredito(

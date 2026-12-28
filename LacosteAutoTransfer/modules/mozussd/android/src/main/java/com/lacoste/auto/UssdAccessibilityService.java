@@ -6,6 +6,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,6 +20,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,8 +30,8 @@ public class UssdAccessibilityService extends AccessibilityService {
 
     private static final String CANAL_ID = "autosistema_monitor";
 
-    private static final long DEBOUNCE_MS = 400L;
-    private static final long REDE_SEGURANCA_MS = 400L;
+    private static final long DEBOUNCE_MS = 120L;
+    private static final long REDE_SEGURANCA_MS = 150L;
     private static final long TIMEOUT_TOTAL_MS = 45000L;
     private static final long STALE_THRESHOLD_MS = 60000L;
 
@@ -93,6 +95,20 @@ public class UssdAccessibilityService extends AccessibilityService {
 
     private volatile boolean ultimoPassoEnviado = false;
 
+    // STOCK runs inside the same registered com.lacoste accessibility service as MB/credit.
+    private volatile boolean stockMode = false;
+    private int stockTotal = 0, stockCurrent = 0, stockStage = 0, stockSim = 1;
+    private String stockTarget = "", stockLastScreen = "";
+    private long stockLastActionAt = 0L;
+    private Runnable stockAttemptTimeout;
+    private final List<String> stockResults = new ArrayList<>();
+    private StockCallback stockCallback;
+
+    public interface StockCallback {
+        void onComplete(boolean success, String summary);
+        void onError(String reason);
+    }
+
 
     public interface TransferenciaCallback {
 
@@ -148,7 +164,8 @@ public class UssdAccessibilityService extends AccessibilityService {
 
         MEGAS,
 
-        CREDITO
+        CREDITO,
+        STOCK
     }
 
 
@@ -297,6 +314,130 @@ public class UssdAccessibilityService extends AccessibilityService {
     // =========================================================
     // INICIAR MEGAS
     // =========================================================
+
+    /** Starts operator stock flow *109# -> 2 -> 3 -> 3 -> 2 using the registered service. */
+    public static void iniciarStock(Context ctx, int repetitions, String targetValue, int sim, StockCallback callback) {
+        UssdAccessibilityService service = instancia;
+        if (service == null) { if (callback != null) callback.onError("Serviço de acessibilidade com.lacoste.auto não está ativo."); return; }
+        service.handler.post(() -> service.iniciarStockLocal(ctx, repetitions, targetValue, sim, callback));
+    }
+
+    private void iniciarStockLocal(Context ctx, int repetitions, String targetValue, int sim, StockCallback callback) {
+        if (estado != Estado.IDLE) { if (callback != null) callback.onError("Já existe uma operação USSD em execução."); return; }
+        if (repetitions < 1 || repetitions > 100) { if (callback != null) callback.onError("Repetições de stock devem estar entre 1 e 100."); return; }
+        String target = targetValue == null ? "" : targetValue.trim();
+        if (!target.matches("[0-9]{1,8}")) { if (callback != null) callback.onError("Valor de stock inválido."); return; }
+        if (sim != 1 && sim != 2) sim = 1;
+        if (checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) { if (callback != null) callback.onError("Sem permissão CALL_PHONE."); return; }
+        stockMode = true; stockTotal = repetitions; stockCurrent = 1; stockStage = 0; stockSim = sim;
+        stockTarget = target; stockLastScreen = ""; stockLastActionAt = 0L; stockResults.clear(); stockCallback = callback;
+        tipoOperacaoAtual = TipoOperacao.STOCK; estado = Estado.SUBMENU; numeroTentativa++; inicioOperacaoMs = System.currentTimeMillis();
+        promoverParaForeground("A executar STOCK " + stockCurrent + "/" + stockTotal + "...");
+        AppLog.add(this, TAG, "STOCK iniciar *109# repeticoes=" + repetitions + " SIM=" + sim + " target=" + target);
+        discarStock();
+        agendarTimeoutStock();
+        agendarPollingContinuo();
+    }
+
+    private void discarStock() {
+        try {
+            String encoded = "*109" + Uri.encode("#");
+            Intent intent = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + encoded));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            int slot = Math.max(0, stockSim - 1);
+            intent.putExtra("com.android.phone.extra.slot", slot);
+            intent.putExtra("slot", slot);
+            android.telecom.TelecomManager tm = (android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE);
+            if (tm != null) {
+                try { List<android.telecom.PhoneAccountHandle> accounts = tm.getCallCapablePhoneAccounts();
+                    if (accounts != null && !accounts.isEmpty()) intent.putExtra(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, accounts.get(Math.min(slot, accounts.size() - 1)));
+                } catch (Throwable ignored) {}
+            }
+            startActivity(intent);
+        } catch (Exception e) { finalizarStock(false, "Falha ao iniciar *109#: " + e.getMessage()); }
+    }
+
+    private void agendarTimeoutStock() {
+        if (stockAttemptTimeout != null) handler.removeCallbacks(stockAttemptTimeout);
+        stockAttemptTimeout = () -> { if (stockMode) finalizarStockRepeticao(false, "Timeout: a tela/opção USSD esperada não chegou."); };
+        handler.postDelayed(stockAttemptTimeout, 90000L);
+    }
+
+    private void processarEcraStock(AccessibilityNodeInfo root, String texto, String norm) {
+        if (!stockMode || root == null) return;
+        String lower = norm == null ? "" : norm.toLowerCase(java.util.Locale.ROOT);
+        boolean fail = lower.contains("falha") || lower.contains("erro") || lower.contains("insuficiente")
+            || lower.contains("invalido") || lower.contains("inválido") || lower.contains("não permitido")
+            || lower.contains("nao permitido") || lower.contains("sem sucesso") || lower.contains("limite diario")
+            || lower.contains("não foi possível") || lower.contains("nao foi possivel") || lower.contains("não tens saldo")
+            || lower.contains("nao tens saldo");
+        boolean success = lower.contains("sucesso") || lower.contains("pedido efectuado") || lower.contains("pedido efetuado")
+            || lower.contains("activado com sucesso") || lower.contains("ativado com sucesso");
+        if (fail || success) {
+            clicarOK(root);
+            finalizarStockRepeticao(success && !fail, texto);
+            return;
+        }
+        if (stockStage >= 4) return;
+        // Avoid processing the same accessibility snapshot repeatedly while the carrier updates.
+        if (texto.equals(stockLastScreen) && System.currentTimeMillis() - stockLastActionAt < 1200L) return;
+        String choice = new String[]{"2", "3", "3", "2"}[stockStage];
+        boolean sent = responderStock(root, choice);
+        if (sent) {
+            stockLastScreen = texto; stockLastActionAt = System.currentTimeMillis(); stockStage++;
+            AppLog.add(this, TAG, "STOCK " + stockCurrent + "/" + stockTotal + " opção " + choice + " enviada; etapa=" + stockStage + "/4");
+        }
+    }
+
+    private boolean responderStock(AccessibilityNodeInfo root, String choice) {
+        AccessibilityNodeInfo field = encontrarPorId(root, "android:id/edit");
+        if (field == null) field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (field != null) {
+            try { Bundle args = new Bundle(); args.putCharSequence(AccessibilityNodeInfoCompat.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, choice);
+                boolean ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                if (ok) handler.postDelayed(this::clicarEnviarAtual, 120L);
+                return ok;
+            } finally { field.recycle(); }
+        }
+        return clicarOpcaoMenu(root, choice);
+    }
+
+    private boolean clicarOpcaoMenu(AccessibilityNodeInfo node, String choice) {
+        if (node == null) return false;
+        CharSequence t = node.getText(); CharSequence d = node.getContentDescription();
+        String text = t == null ? "" : t.toString().trim(); String desc = d == null ? "" : d.toString().trim();
+        String pattern = "^" + Pattern.quote(choice) + "(?:\\s|[.)\\-:]).*";
+        boolean match = text.equals(choice) || desc.equals(choice) || text.matches(pattern) || desc.matches(pattern);
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) { boolean ok = clicarOpcaoMenu(child, choice); child.recycle(); if (ok) return true; }
+        }
+        if (match && node.isClickable()) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        if (match) { AccessibilityNodeInfo parent = node.getParent(); if (parent != null) { try { if (parent.isClickable()) return parent.performAction(AccessibilityNodeInfo.ACTION_CLICK); } finally { parent.recycle(); } } }
+        return false;
+    }
+
+    private void finalizarStockRepeticao(boolean success, String reason) {
+        if (!stockMode) return;
+        if (stockAttemptTimeout != null) handler.removeCallbacks(stockAttemptTimeout);
+        stockResults.add("Repetição " + stockCurrent + "/" + stockTotal + ": " + (success ? "OK" : "FALHOU — " + (reason == null ? "sem confirmação" : reason)));
+        if (stockCurrent >= stockTotal) {
+            String summary = android.text.TextUtils.join("\n", stockResults);
+            boolean allOk = stockResults.size() == stockTotal && stockResults.stream().allMatch(x -> x.contains(": OK"));
+            finalizarStock(allOk, summary); return;
+        }
+        stockCurrent++; stockStage = 0; stockLastScreen = ""; stockLastActionAt = 0L;
+        handler.postDelayed(() -> { if (stockMode) { discarStock(); agendarTimeoutStock(); } }, 650L);
+    }
+
+    private void finalizarStock(boolean success, String summary) {
+        if (!stockMode) return;
+        stockMode = false; if (stockAttemptTimeout != null) handler.removeCallbacks(stockAttemptTimeout);
+        cancelarTimeout(); voltarAoBackground(); estado = Estado.IDLE; tipoOperacaoAtual = TipoOperacao.MEGAS;
+        StockCallback cb = stockCallback; stockCallback = null;
+        AppLog.add(this, TAG, "STOCK terminado sucesso=" + success + " | " + summary);
+        if (cb != null) cb.onComplete(success, summary == null ? "" : summary);
+    }
 
     public static void iniciarProcessamento(
             int quantidadeMB,
@@ -733,7 +874,7 @@ public class UssdAccessibilityService extends AccessibilityService {
                         }
                     }
                 },
-                2000L
+                350L
         );
     }
 
@@ -743,6 +884,11 @@ public class UssdAccessibilityService extends AccessibilityService {
     // =========================================================
 
     private void cancelarOperacaoEmCurso() {
+
+        if (stockMode) {
+            finalizarStock(false, "Operação STOCK interrompida por uma nova operação USSD.");
+            return;
+        }
 
         if (estado == Estado.IDLE) {
             return;
@@ -833,6 +979,11 @@ public class UssdAccessibilityService extends AccessibilityService {
                 return;
             }
 
+
+            if (stockMode) {
+                processarEcraStock(root, textoOriginal, norm);
+                return;
+            }
 
             if (pareceTelaPropriaApp(norm)) {
 
@@ -1449,7 +1600,7 @@ public class UssdAccessibilityService extends AccessibilityService {
                                 clicarEnviarAtual();
                             }
                         },
-                        500L
+                        120L
                 );
 
                 return true;
@@ -2069,6 +2220,8 @@ public class UssdAccessibilityService extends AccessibilityService {
 
     private void finalizarComErro(
             String motivo) {
+
+        if (stockMode) { finalizarStock(false, motivo); return; }
 
         String motivoFinal =
                 motivo;

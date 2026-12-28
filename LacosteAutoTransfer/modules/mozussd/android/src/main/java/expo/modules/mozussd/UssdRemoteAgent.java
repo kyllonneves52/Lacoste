@@ -60,17 +60,21 @@ public final class UssdRemoteAgent {
         }
         e.putString("baseUrl", "http://fi19.bot-hosting.cloud:25544");
         e.apply();
+        // Stop the older secondary poller. MonitorService is the only order-queue consumer.
+        LacosteOrderExecutor.INSTANCE.pause(c.getApplicationContext());
         if (enabled) {
-            // resume() also attaches the scheduler; do not enqueue a duplicate first tick.
-            LacosteOrderExecutor.INSTANCE.resume(c.getApplicationContext());
+            // This agent remains responsible for SMS background delivery only.
+            attach(c.getApplicationContext(), "configure-sms-agent");
         } else {
-            LacosteOrderExecutor.INSTANCE.pause(c.getApplicationContext());
             detach("configure");
         }
         return config(c);
     }
 
     public final void attach(Context c, String reason) {
+        // Defensive migration: never allow the secondary order poller to compete
+        // with com.lacoste.auto.MonitorService after an app upgrade/restart.
+        LacosteOrderExecutor.INSTANCE.pause(c.getApplicationContext());
         attached.set(true);
         main.post(() -> tick(c.getApplicationContext()));
     }
@@ -81,6 +85,7 @@ public final class UssdRemoteAgent {
 
     public final void pause(Context c) {
         prefs(c).edit().putBoolean("enabled", false).apply();
+        LacosteOrderExecutor.INSTANCE.pause(c.getApplicationContext());
         detach("pause");
     }
 
@@ -89,11 +94,6 @@ public final class UssdRemoteAgent {
         if (!ticking.compareAndSet(false, true)) return;
         executor.execute(() -> {
             try {
-                try {
-                    if (LacosteOrderExecutor.INSTANCE.tick(context)) return;
-                } catch (Throwable error) {
-                    SmsSettings.INSTANCE.note(context, "Executor Lacoste: " + error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage()));
-                }
                 try {
                     OutgoingSmsAgent.INSTANCE.tick(context);
                 } catch (Throwable error) {

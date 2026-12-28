@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Stack, useRouter, useSegments, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View, ActivityIndicator, AppState } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireNativeModule } from 'expo-modules-core';
 
@@ -80,9 +81,11 @@ export default function RootLayout() {
   }
 
   return (
-    <>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000' } }} />
-    </>
+    <SafeAreaProvider>
+      <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#000' }}>
+        <StatusBar style="light" />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000' } }} />
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }

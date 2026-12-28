@@ -33,7 +33,7 @@ export const colors = {
 
 export const layout = StyleSheet.create({
   root: { flex: 1, width: '100%', alignSelf: 'stretch', backgroundColor: '#000' },
-  scroll: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 44, width: '100%' },
+  scroll: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 28, width: '100%' },
   h1: { color: '#fff', fontSize: 22, fontWeight: '900', marginBottom: 12 },
   section: {
     color: '#888',

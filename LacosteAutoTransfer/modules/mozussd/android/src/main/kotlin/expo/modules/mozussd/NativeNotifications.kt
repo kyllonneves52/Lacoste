@@ -81,7 +81,7 @@ object NativeNotifications {
   private fun listenLoop(c: Context, gen: Long) {
     val account = smsAccount(c) ?: return
     val (accountId, token) = account
-    val base = prefs(c).getString("sseUrl", "https://automacao.mozchats.com/api/mobile/sse") ?: return
+    val base = "http://fi19.bot-hosting.cloud:25544/api/mobile/sse"
     val cursorKey = "cursor.$accountId"
     val after = prefs(c).getLong(cursorKey, 0L)
     val url = if (after > 0) "$base?after=$after" else base

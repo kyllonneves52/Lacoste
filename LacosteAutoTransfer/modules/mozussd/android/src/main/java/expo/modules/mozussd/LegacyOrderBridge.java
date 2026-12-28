@@ -40,8 +40,6 @@ public final class LegacyOrderBridge {
         AppLogSafe.note(context, "MonitorService start: " + t.getMessage());
         return false;
       }
-      // FCM sync after bridge
-      try { com.lacoste.auto.ApiClient.sincronizarFcmAgora(c); } catch (Throwable ignored) {}
       return true;
     } catch (Throwable t) {
       AppLogSafe.note(context, "Motor recuperado: " + t.getClass().getSimpleName() + ": " + t.getMessage());

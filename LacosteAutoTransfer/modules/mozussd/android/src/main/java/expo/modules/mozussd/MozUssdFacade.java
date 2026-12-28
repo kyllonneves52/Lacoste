@@ -90,8 +90,8 @@ public final class MozUssdFacade {
     }
     out.put("callPermission", c.checkSelfPermission(android.Manifest.permission.CALL_PHONE)
         == android.content.pm.PackageManager.PERMISSION_GRANTED);
-    try { out.put("active", UssdSession.INSTANCE.active()); }
-    catch (Throwable t) { out.put("active", false); }
+    try { out.put("active", UssdSession.INSTANCE.active() || com.lacoste.auto.UssdAccessibilityService.stockEmExecucao()); }
+    catch (Throwable t) { out.put("active", com.lacoste.auto.UssdAccessibilityService.stockEmExecucao()); }
     out.put("requireExpectedText", false);
     out.put("executionMode", "SEQUENCE_ONLY");
     return out;
@@ -325,8 +325,9 @@ public final class MozUssdFacade {
   public static Map<String, Object> diagnostics(Context c) {
     Map<String, Object> out = new HashMap<>();
     out.put("service", "MozUssd");
-    try { out.put("activeSession", UssdSession.INSTANCE.active()); }
-    catch (Throwable t) { out.put("activeSession", false); }
+    try { out.put("activeSession", UssdSession.INSTANCE.active() || com.lacoste.auto.UssdAccessibilityService.stockEmExecucao()); }
+    catch (Throwable t) { out.put("activeSession", com.lacoste.auto.UssdAccessibilityService.stockEmExecucao()); }
+    try { out.put("stock", com.lacoste.auto.UssdAccessibilityService.stockStatus()); } catch (Throwable ignored) {}
     try { out.put("remote", remoteStatus()); } catch (Throwable ignored) {}
     try { out.put("orderExecutor", orderExecutorStatus(c)); } catch (Throwable ignored) {}
     try { out.put("sms", smsConfig(c)); } catch (Throwable ignored) {}
@@ -413,6 +414,7 @@ public final class MozUssdFacade {
   public static Map<String, Object> fullStatus(Context c) {
     Map<String, Object> out = new HashMap<>();
     try { out.put("session", UssdSession.INSTANCE.snapshot()); } catch (Throwable t) { out.put("session", null); }
+    try { out.put("stock", com.lacoste.auto.UssdAccessibilityService.stockStatus()); } catch (Throwable ignored) {}
     try { out.put("remote", remoteStatus()); } catch (Throwable ignored) {}
     try { out.put("orderExecutor", orderExecutorStatus(c)); } catch (Throwable ignored) {}
     try { out.put("sms", smsConfig(c)); } catch (Throwable ignored) {}
@@ -667,16 +669,39 @@ public final class MozUssdFacade {
     return out;
   }
 
-  /** Compatibilidade com versões antigas do app: stock agora usa o menu *109#, nunca sendManualTransfer. */
+  /** Stock operador: usa o ÚNICO serviço registado no Manifest (com.lacoste.auto). */
   public static Map<String, Object> startStock(Context c, int repetitions, String targetValue, int sim) {
-    return startStockSequence(c, repetitions, sim);
+    return startStockSequence(c, repetitions, targetValue, sim);
   }
 
-  /** Stock operador: *109# -> 2 -> 3 -> 3 -> 2, sem número fixo nem transferência MB 7. */
   public static Map<String, Object> startStockSequence(Context c, int repetitions, int sim) {
+    return startStockSequence(c, repetitions, "1", sim);
+  }
+
+  /** *109# → 2 → 3 → 3 → 2 → valor configurado; sem número fixo e sem pacote de internet 7. */
+  public static Map<String, Object> startStockSequence(Context c, int repetitions, String targetValue, int sim) {
     if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
-    int reps = Math.max(1, Math.min(100, repetitions));
-    return UssdSession.INSTANCE.startStock(c, reps, "1", sim);
+    if (repetitions < 1 || repetitions > 100) throw new IllegalArgumentException("Repetições devem estar entre 1 e 100");
+    String target = targetValue == null ? "" : targetValue.trim();
+    if (!target.matches("[0-9]{1,8}")) throw new IllegalArgumentException("Valor de stock inválido");
+    if (!com.lacoste.auto.UssdAccessibilityService.estaAtivo()) {
+      throw new IllegalStateException("Serviço de acessibilidade LACOSTE AUTO não está ligado. Ativa-o nas Definições do Android.");
+    }
+    com.lacoste.auto.UssdAccessibilityService.iniciarStock(c.getApplicationContext(), repetitions, target, sim,
+      new com.lacoste.auto.UssdAccessibilityService.StockCallback() {
+        @Override public void onComplete(boolean success, String summary) {
+          com.lacoste.auto.AppLog.add(c, "STOCK", (success ? "Concluído: " : "Falhou: ") + summary);
+        }
+        @Override public void onError(String reason) {
+          com.lacoste.auto.AppLog.add(c, "STOCK", "Não iniciado: " + reason);
+        }
+      });
+    Map<String, Object> out = new HashMap<>();
+    out.put("ok", true); out.put("state", "STARTING"); out.put("transport", "STOCK");
+    out.put("code", "*109#"); out.put("stockTotal", repetitions); out.put("stockCurrent", 1);
+    out.put("stockTarget", target); out.put("sim", sim); out.put("sequence", "2 → 3 → 3 → 2 → " + target);
+    out.put("message", "STOCK iniciado no serviço de acessibilidade LACOSTE AUTO.");
+    return out;
   }
 
   /** Bloqueia arranque genérico de sessão; os fluxos stock e pedidos remotos têm entradas dedicadas. */

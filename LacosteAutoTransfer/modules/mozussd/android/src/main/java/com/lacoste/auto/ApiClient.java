@@ -243,8 +243,8 @@ public class ApiClient {
             HttpURLConnection conn = (HttpURLConnection) u.openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(15000);
+            conn.setConnectTimeout(25000);
+            conn.setReadTimeout(25000);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("X-Android-Id", androidId);
             conn.setRequestProperty("X-Device-ID", androidId);
@@ -258,6 +258,20 @@ public class ApiClient {
             JSONObject resp = lerResposta(conn);
             conn.disconnect();
             JSONArray pedidos = new JSONArray();
+            if (resp == null) {
+                String msg = "API sem resposta válida em POST /devices/" + androidId + "/pull";
+                AppLog.add(ctx, TAG, msg);
+                cb.onErro(msg);
+                return;
+            }
+            int httpStatus = resp.optInt("httpStatus", 200);
+            if (httpStatus < 200 || httpStatus >= 300 || !resp.optBoolean("ok", true)) {
+                String detail = resp.optString("message", resp.optString("error", "sem detalhe"));
+                String msg = "API HTTP " + httpStatus + " em POST /devices/" + androidId + "/pull: " + detail;
+                AppLog.add(ctx, TAG, msg);
+                cb.onErro(msg);
+                return;
+            }
             if (resp != null) {
                 // Formato pull: { job: { jobId, ... } } ou null
                 if (resp.has("job") && !resp.isNull("job")) {
@@ -425,7 +439,14 @@ public class ApiClient {
                 }
             }
             jSONObject.put("sims", sims);
-            postJson(base + "/autosistema/dispositivo/heartbeat", jSONObject, heartbeatHeaders);
+            JSONObject response = postJson(base + "/autosistema/dispositivo/heartbeat", jSONObject, heartbeatHeaders);
+            if (response == null || response.optInt("httpStatus", 200) < 200 || response.optInt("httpStatus", 200) >= 300 || !response.optBoolean("ok", true)) {
+                int code = response == null ? 0 : response.optInt("httpStatus", 0);
+                String detail = response == null ? "sem resposta JSON" : response.optString("message", response.optString("error", "sem detalhe"));
+                String msg = "API HTTP " + code + " em POST /autosistema/dispositivo/heartbeat: " + detail;
+                Log.w(TAG, msg);
+                AppLog.add(ctx, TAG, msg);
+            }
         } catch (Exception e) {
             Log.w(TAG, "Heartbeat falhou (sem problema, tenta de novo no próximo ciclo): " + e.getMessage());
             AppLog.add(ctx, TAG, "Heartbeat falhou (sem problema, tenta de novo no proximo ciclo): " + e.getMessage());
@@ -476,8 +497,8 @@ public class ApiClient {
             URL u = new URL(urlStr);
             conn = (HttpURLConnection) u.openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(15000);
+            conn.setConnectTimeout(25000);
+            conn.setReadTimeout(25000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             if (headers != null) {

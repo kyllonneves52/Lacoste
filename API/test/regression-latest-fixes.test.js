@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = path.resolve(process.cwd());
+const cwd = path.resolve(process.cwd());
+const root = path.basename(cwd) === 'API' ? path.resolve(cwd, '..') : cwd;
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 test('SMS default, stored settings and SSE all use FI19 Lacoste API', () => {

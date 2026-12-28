@@ -208,6 +208,10 @@ class MozUssdModule : Module() {
       MozUssdFacade.startStockSequence(app(), repetitions, sim)
     }
 
+    AsyncFunction("startStockSequenceWithValue") { repetitions: Int, sim: Int, targetValue: String ->
+      MozUssdFacade.startStockSequence(app(), repetitions, targetValue, sim)
+    }
+
     AsyncFunction("setRequireExpectedText") { _: Boolean ->
       false
     }

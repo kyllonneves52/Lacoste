@@ -21,6 +21,7 @@ export default function Operacoes() {
   const [creditNum, setCreditNum] = useState('');
   const [creditSim, setCreditSim] = useState(1);
   const [stockRep, setStockRep] = useState('2');
+  const [stockTarget, setStockTarget] = useState('1');
   const [stockSim, setStockSim] = useState(1);
   const [saldo1, setSaldo1] = useState('—');
   const [saldo2, setSaldo2] = useState('—');
@@ -72,12 +73,14 @@ export default function Operacoes() {
   async function executarStock() {
     const repetitions = Number(stockRep);
     if (![2, 3].includes(repetitions)) { fb('Escolhe 2 ou 3 repetições para o stock.', true); return; }
-    if (!Native?.startStockSequence) { fb('Motor de stock nativo indisponível. Recompila o APK com o módulo atualizado.', true); return; }
+    if (!Native?.startStockSequenceWithValue) { fb('Motor de stock nativo indisponível. Recompila o APK com o módulo atualizado.', true); return; }
     setBusy(true); fb('A abrir o menu original de stock *109#…');
     try {
-      const r = await Native.startStockSequence(repetitions, stockSim);
+      const target = stockTarget.trim();
+      if (!/^[0-9]{1,8}$/.test(target)) throw new Error('Valor de stock inválido.');
+      const r = await Native.startStockSequenceWithValue(repetitions, stockSim, target);
       if (r?.ok === false) throw new Error(r?.error || r?.message || 'Não foi possível iniciar o stock.');
-      fb('Stock iniciado no SIM ' + stockSim + '. Sequência: *109# → 2 → 3 → 3 → 2.');
+      fb('Stock iniciado no SIM ' + stockSim + '. Sequência: *109# → 2 → 3 → 3 → 2 → ' + target + '.');
     } catch (e: any) { fb(e?.message || String(e), true); }
     finally { setBusy(false); }
   }
@@ -138,8 +141,10 @@ export default function Operacoes() {
               <View style={L.row}>
                 {[2, 3].map((n) => <Pressable key={n} style={[L.chip, Number(stockRep) === n && L.chipOn]} onPress={() => setStockRep(String(n))}><Text style={[L.chipT, Number(stockRep) === n && L.chipTOn]}>{n} vezes</Text></Pressable>)}
               </View>
+              <Text style={L.label}>Valor a introduzir depois da sequência</Text>
+              <TextInput style={L.input} value={stockTarget} onChangeText={setStockTarget} keyboardType="number-pad" placeholderTextColor="#555" placeholder="1" />
               <SimRow v={stockSim} set={setStockSim} />
-              <Text style={L.kvL}>Sequência original da operadora: *109# → 2 → 3 → 3 → 2. Não usa número fixo e não envia pacote de internet 7.</Text>
+              <Text style={L.kvL}>Sequência original da operadora: *109# → 2 → 3 → 3 → 2 → valor. Não usa número fixo e não envia pacote de internet 7.</Text>
               <Pressable style={L.btnRed} onPress={executarStock} disabled={busy}><Text style={L.btnT}>EXECUTAR STOCK</Text></Pressable>
             </View>
           </>

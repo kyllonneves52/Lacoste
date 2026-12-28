@@ -17,7 +17,7 @@ export default function Notificacoes() {
       const token = await AsyncStorage.getItem('device_token');
       const id = String(Application.androidId || '');
       const r = await fetch(API_BASE_URL + '/v1/device/novidades', {
-        headers: { 'x-android-id': id, 'x-app-token': token || '' },
+        headers: { Authorization: `Bearer ${token || ''}`, 'x-android-id': id },
       });
       const j = await r.json();
       setItems(Array.isArray(j?.items) ? j.items : []);

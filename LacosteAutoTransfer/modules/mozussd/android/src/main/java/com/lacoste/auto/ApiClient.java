@@ -92,6 +92,8 @@ public class ApiClient {
             metadata.put("role", "transfer");
             body.put("metadata", metadata);
             try {
+                // FirebaseApp default precisa existir antes de FirebaseMessaging.getInstance().
+                FirebaseConfig.inicializar(ctx.getApplicationContext());
                 String fcm = Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken(), 10, TimeUnit.SECONDS);
                 if (fcm != null && !fcm.isEmpty()) { body.put("fcmToken", fcm); Prefs.setFcmToken(ctx, fcm); }
             } catch (Exception ignored) {}
@@ -140,6 +142,7 @@ public class ApiClient {
         // Firebase/FCM é inicializado pelo módulo nativo actual do Lacoste.
         new Thread(() -> {
             try {
+                FirebaseConfig.inicializar(ctx.getApplicationContext());
                 String fcm = Tasks.await(
                         com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken(),
                         15,

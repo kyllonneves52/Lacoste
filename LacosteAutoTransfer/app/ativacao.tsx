@@ -4,6 +4,7 @@ import {
   ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, ToastAndroid,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Clipboard from 'expo-clipboard';
 import * as Application from 'expo-application';
 import { copyText } from '../src/clipboard';
 import { requireNativeModule } from 'expo-modules-core';

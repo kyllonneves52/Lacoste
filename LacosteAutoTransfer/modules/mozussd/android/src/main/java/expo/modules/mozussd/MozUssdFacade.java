@@ -545,6 +545,9 @@ public final class MozUssdFacade {
       out.put("ok", false);
       out.put("error", "Interrompido");
     }
+    if (!Boolean.TRUE.equals(out.get("ok"))) {
+      try { com.lacoste.auto.AppLog.add(c, "Consulta de saldo", "SIM " + sim + ": " + String.valueOf(out.get("error"))); } catch (Throwable ignored) {}
+    }
     return out;
   }
 
@@ -594,6 +597,10 @@ public final class MozUssdFacade {
       out.put("ok", false);
       out.put("error", "Interrompido");
     }
+    try {
+      if (Boolean.TRUE.equals(out.get("ok"))) com.lacoste.auto.AppLog.add(c, "Transferência MB", "OK: " + mb + " MB para " + n + " (SIM " + sim + ").");
+      else com.lacoste.auto.AppLog.add(c, "Transferência MB", "FALHOU: " + mb + " MB para " + n + " (SIM " + sim + "): " + String.valueOf(out.get("error")));
+    } catch (Throwable ignored) {}
     return out;
   }
 
@@ -654,44 +661,30 @@ public final class MozUssdFacade {
       out.put("ok", false);
       out.put("error", "Interrompido");
     }
+    try {
+      if (Boolean.TRUE.equals(out.get("ok"))) com.lacoste.auto.AppLog.add(c, "Transferência de saldo", "OK: " + value + " MT para " + n + " (SIM " + sim + ").");
+      else com.lacoste.auto.AppLog.add(c, "Transferência de saldo", "FALHOU: " + value + " MT para " + n + " (SIM " + sim + "): " + String.valueOf(out.get("error")));
+    } catch (Throwable ignored) {}
     return out;
   }
 
-  /**
-   * Stock com repetições — motor antigo: N transferências sequenciais via UssdTransferManager.
-   * targetValue = MB por envio; número = fixed_sim ou último número.
-   */
+  /** Compatibilidade com versões antigas do app: stock agora usa o menu *109#, nunca sendManualTransfer. */
   public static Map<String, Object> startStock(Context c, int repetitions, String targetValue, int sim) {
-    if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
-    int reps = Math.max(1, Math.min(20, repetitions));
-    int mb;
-    try { mb = Integer.parseInt(String.valueOf(targetValue).replaceAll("\\D", "")); }
-    catch (Exception e) { throw new IllegalArgumentException("Valor MB de stock inválido."); }
-    if (mb < 100) throw new IllegalArgumentException("Stock: mínimo 100 MB por envio.");
-    String n = appPrefs(c).getString("fixed_sim" + sim, "");
-    if (!n.matches("^(84|85)\\d{7}$")) throw new IllegalArgumentException("Define o número fixo do SIM " + sim + " antes do stock.");
-    Map<String, Object> out = new HashMap<>();
-    out.put("engine", "UssdTransferManager");
-    out.put("repetitions", reps);
-    out.put("mb", mb);
-    int okCount = 0;
-    java.util.List<String> errors = new ArrayList<>();
-    for (int i = 0; i < reps; i++) {
-      Map<String, Object> one = sendManualTransfer(c, mb, n, sim);
-      if (Boolean.TRUE.equals(one.get("ok"))) okCount++;
-      else errors.add(String.valueOf(one.get("error")));
-    }
-    out.put("ok", okCount == reps);
-    out.put("successCount", okCount);
-    out.put("errors", errors);
-    return out;
+    return startStockSequence(c, repetitions, sim);
   }
 
-  /** Bloqueia arranque de sessão do motor novo — interface deve usar consultBalance/sendManualTransfer/startStock. */
+  /** Stock operador: *109# -> 2 -> 3 -> 3 -> 2, sem número fixo nem transferência MB 7. */
+  public static Map<String, Object> startStockSequence(Context c, int repetitions, int sim) {
+    if (sim != 1 && sim != 2) throw new IllegalArgumentException("Escolha SIM 1 ou SIM 2");
+    int reps = Math.max(1, Math.min(100, repetitions));
+    return UssdSession.INSTANCE.startStock(c, reps, "1", sim);
+  }
+
+  /** Bloqueia arranque genérico de sessão; os fluxos stock e pedidos remotos têm entradas dedicadas. */
   public static Map<String, Object> startSessionBlocked(Context c) {
     Map<String, Object> out = new HashMap<>();
     out.put("ok", false);
-    out.put("error", "UssdSession desactivado. Use o motor com.lacoste.auto (consultBalance/sendManualTransfer/startStock).");
+    out.put("error", "Arranque genérico de sessão bloqueado. Usa os fluxos dedicados de transferência ou stock.");
     return out;
   }
 

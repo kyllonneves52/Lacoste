@@ -7,8 +7,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
 import { API_BASE_URL } from '../../src/api';
 import { humanValue } from '../../src/format';
+import { api } from '../../src/api';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
+
+function nativeCall(name: string, ...args: any[]) {
+  const fn = Native?.[name];
+  if (typeof fn !== 'function') throw new Error(`Função nativa ${name} indisponível. Recompila o APK com o módulo MozUssd atualizado.`);
+  return fn(...args);
+}
 
 export default function SmsScreen() {
   const [mode, setMode] = useState('todos');
@@ -25,14 +32,14 @@ export default function SmsScreen() {
       const token = await AsyncStorage.getItem('device_token');
       const id = String((Native?.getAndroidId ? await Native.getAndroidId() : null) || Application.androidId || '');
       if (!token || !id) { setPending([]); return; }
-      const response = await fetch(API_BASE_URL + '/v1/device/payment-queue', { headers: { 'x-android-id': id, 'x-app-token': token, Accept: 'application/json' } });
+      const response = await fetch(API_BASE_URL + '/v1/device/payment-queue', { headers: { Authorization: `Bearer ${token}`, 'x-android-id': id, Accept: 'application/json' } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || data.error || 'Falha ao consultar pagamentos.');
       setPending(Array.isArray(data.items) ? data.items : []);
     } catch (e: any) { fb(e?.message || 'Não foi possível atualizar pagamentos.', true); }
   }
 
-  useEffect(() => { loadPending(); (async () => { try { const st = Native?.getSmsConfig ? await Native.getSmsConfig() : await Native?.getServiceStatus?.(); setResult(humanValue(st)); } catch {} })(); }, []);
+  useEffect(() => { loadPending(); (async () => { try { const st = typeof Native?.getSmsConfig === 'function' ? await nativeCall('getSmsConfig') : await nativeCall('getServiceStatus'); setResult(humanValue(st)); } catch {} })(); }, []);
 
   return (
     <View style={L.root}>
@@ -49,7 +56,7 @@ export default function SmsScreen() {
             ))}
           </View>
           <Pressable style={[L.btnPrimary, { marginTop: 8 }]} onPress={async () => {
-            try { await Native?.configureSms?.(JSON.stringify({ mode, enabled: mode !== 'off' })); fb('Config SMS guardada'); }
+            try { await nativeCall('configureSms', JSON.stringify({ mode, enabled: mode !== 'off' })); fb('Config SMS guardada'); }
             catch (e: any) { fb(e?.message || String(e), true); }
           }}><Text style={L.btnPrimaryT}>GUARDAR CONFIGURAÇÃO SMS</Text></Pressable>
           <Text style={L.label}>Token partilhado do grupo (recebido no .associardispositivo / .associarsms)</Text>
@@ -57,12 +64,12 @@ export default function SmsScreen() {
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => {
             try {
               if (smsToken.trim().length < 16) throw new Error('Cola o token completo enviado pelo bot.');
-              await Native?.configureSms?.(JSON.stringify({ url: API_BASE_URL.replace(/\/$/, '') + '/api/recibo', apiKey: smsToken.trim(), mode, enabled: false, paymentEnabled: mode !== 'off', backgroundEnabled: true, wakeOnSms: true, wakeOnWebhook: true }));
+              await nativeCall('configureSms', JSON.stringify({ url: API_BASE_URL.replace(/\/$/, '') + '/api/recibo', apiKey: smsToken.trim(), mode, enabled: false, paymentEnabled: mode !== 'off', backgroundEnabled: true, wakeOnSms: true, wakeOnWebhook: true }));
               fb('Token SMS guardado. Ativa a receção SMS e confirma as permissões.');
             } catch (e: any) { fb(e?.message || String(e), true); }
           }}><Text style={L.btnT}>GUARDAR TOKEN SMS NESTE CELULAR</Text></Pressable>
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => {
-            try { await Native?.kickSmsQueue?.(); fb('Fila processada'); }
+            try { await nativeCall('kickSmsQueue'); fb('Fila processada'); }
             catch (e: any) { fb(e?.message || String(e), true); }
           }}><Text style={L.btnT}>PROCESSAR FILA PENDENTE</Text></Pressable>
         </View>
@@ -74,8 +81,7 @@ export default function SmsScreen() {
           <TextInput style={L.input} value={receiptId} onChangeText={setReceiptId} placeholder="ID comprovativo" placeholderTextColor="#555" />
           <Pressable style={L.btnPrimary} onPress={async () => {
             try {
-              if (!Native?.searchReceiptById) throw new Error('searchReceiptById indisponível');
-              const r = await Native.searchReceiptById(receiptId.trim());
+              const r = await api.searchReceipt(receiptId.trim());
               setResult(humanValue(r));
               fb('Pesquisa concluída');
             } catch (e: any) { fb(e?.message || String(e), true); }
@@ -84,7 +90,7 @@ export default function SmsScreen() {
           {result ? <Text style={{ color: '#9e9e9e', fontSize: 11, marginTop: 8 }} selectable>{result}</Text> : null}
         </View>
         <Pressable style={L.btn} onPress={async () => {
-          try { await Native?.clearSmsHistory?.(); fb('Histórico limpo'); }
+          try { await nativeCall('clearSmsHistory'); fb('Histórico limpo'); }
           catch (e: any) { fb(e?.message || String(e), true); }
         }}><Text style={L.btnT}>LIMPAR HISTÓRICO CONCLUÍDO</Text></Pressable>
         {msg ? <Text style={err ? L.statusErr : L.status}>{msg}</Text> : null}

@@ -88,7 +88,7 @@ public final class UssdAccessibilityService extends AccessibilityService {
         } catch (Exception ignored) {
         } finally {
             if (UssdSession.INSTANCE.active()) {
-                handler.postDelayed(scan, 400L);
+                handler.postDelayed(scan, 180L);
             }
         }
     }

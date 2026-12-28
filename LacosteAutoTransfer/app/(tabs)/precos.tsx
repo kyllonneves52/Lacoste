@@ -18,7 +18,7 @@ export default function Precos() {
     try {
       const token = await AsyncStorage.getItem('device_token');
       const id = String(Application.androidId || '');
-      const h = { 'x-android-id': id, 'x-app-token': token || '', Accept: 'application/json' };
+      const h = { Authorization: `Bearer ${token || ''}`, 'x-android-id': id, Accept: 'application/json' };
       try {
         const r = await fetch(API_BASE_URL + '/v1/device/dashboard', { headers: h });
         const j = await r.json();
@@ -41,7 +41,7 @@ export default function Precos() {
       const id = String(Application.androidId || '');
       const r = await fetch(API_BASE_URL + '/v1/device/profit-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-android-id': id, 'x-app-token': token || '' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token || ''}`, 'x-android-id': id },
         body: JSON.stringify({ mb: Number(pkg), profitMt: Number(margem) }),
       });
       const j = await r.json().catch(() => ({}));

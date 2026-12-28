@@ -20,11 +20,8 @@ export default function Operacoes() {
   const [creditVal, setCreditVal] = useState('');
   const [creditNum, setCreditNum] = useState('');
   const [creditSim, setCreditSim] = useState(1);
-  const [stockRep, setStockRep] = useState('1');
-  const [stockVal, setStockVal] = useState('');
+  const [stockRep, setStockRep] = useState('2');
   const [stockSim, setStockSim] = useState(1);
-  const [fixed1, setFixed1] = useState('');
-  const [fixed2, setFixed2] = useState('');
   const [saldo1, setSaldo1] = useState('—');
   const [saldo2, setSaldo2] = useState('—');
 
@@ -35,7 +32,7 @@ export default function Operacoes() {
       setStatus(st);
     } catch {}
   }, []);
-  useEffect(() => { refresh(); (async () => { try { const n = await Native?.getFixedNumbers?.(); setFixed1(String(n?.sim1 || '')); setFixed2(String(n?.sim2 || '')); } catch {} })(); }, [refresh]);
+  useEffect(() => { refresh(); }, [refresh]);
 
   function SimRow({ v, set }: { v: number; set: (n: number) => void }) {
     return (
@@ -51,26 +48,37 @@ export default function Operacoes() {
     if (!q || n.length < 9) { fb('MB e número 9 dígitos.', true); return; }
     if (!Native?.sendManualTransfer) { fb('sendManualTransfer indisponível', true); return; }
     setBusy(true); fb('A enviar MB…');
-    try { const r = await Native.sendManualTransfer(q, n, sim); fb(typeof r === 'string' ? r : (r?.message || 'MB enviado')); }
-    catch (e: any) { fb(e?.message || String(e), true); }
-    finally { setBusy(false); }
+    try {
+      const r = await Native.sendManualTransfer(q, n, sim);
+      if (r?.ok === false) throw new Error(r?.error || r?.message || 'A transferência MB falhou.');
+      fb(typeof r === 'string' ? r : (r?.message || 'MB enviado'));
+    } catch (e: any) {
+      try { const bal = await Native?.consultBalance?.(sim); const value = bal?.balanceMb ?? bal?.saldoMB; if (value !== undefined) sim === 1 ? setSaldo1(String(value)) : setSaldo2(String(value)); } catch {}
+      fb(e?.message || String(e), true);
+    } finally { setBusy(false); }
   }
   async function transferirCredito() {
     const n = creditNum.replace(/\D/g, '');
     if (!creditVal || n.length < 9) { fb('Valor e número.', true); return; }
     if (!Native?.sendCreditTransfer) { fb('sendCreditTransfer indisponível', true); return; }
     setBusy(true); fb('A transferir crédito…');
-    try { const r = await Native.sendCreditTransfer(creditVal, n, creditSim); fb(typeof r === 'string' ? r : (r?.message || 'Crédito OK')); }
-    catch (e: any) { fb(e?.message || String(e), true); }
+    try {
+      const r = await Native.sendCreditTransfer(creditVal, n, creditSim);
+      if (r?.ok === false) throw new Error(r?.error || r?.message || 'A transferência de saldo falhou.');
+      fb(typeof r === 'string' ? r : (r?.message || 'Crédito OK'));
+    } catch (e: any) { fb(e?.message || String(e), true); }
     finally { setBusy(false); }
   }
   async function executarStock() {
-    const fixed = stockSim === 1 ? fixed1 : fixed2;
-    if (!/^8[45]\d{7}$/.test(fixed.replace(/\D/g, ''))) { fb('Define primeiro o número fixo do SIM ' + stockSim + ' nesta tela e guarda.', true); return; }
-    if (!Native?.startStock) { fb('startStock indisponível', true); return; }
-    setBusy(true); fb('A executar stock…');
-    try { const r = await Native.startStock(Number(stockRep) || 1, stockVal, stockSim); fb(typeof r === 'string' ? r : (r?.message || 'Stock iniciado')); }
-    catch (e: any) { fb(e?.message || String(e), true); }
+    const repetitions = Number(stockRep);
+    if (![2, 3].includes(repetitions)) { fb('Escolhe 2 ou 3 repetições para o stock.', true); return; }
+    if (!Native?.startStockSequence) { fb('Motor de stock nativo indisponível. Recompila o APK com o módulo atualizado.', true); return; }
+    setBusy(true); fb('A abrir o menu original de stock *109#…');
+    try {
+      const r = await Native.startStockSequence(repetitions, stockSim);
+      if (r?.ok === false) throw new Error(r?.error || r?.message || 'Não foi possível iniciar o stock.');
+      fb('Stock iniciado no SIM ' + stockSim + '. Sequência: *109# → 2 → 3 → 3 → 2.');
+    } catch (e: any) { fb(e?.message || String(e), true); }
     finally { setBusy(false); }
   }
   async function consultar(s: number) {
@@ -126,14 +134,12 @@ export default function Operacoes() {
             <Text style={L.section}>Stock</Text>
             <View style={L.card}>
               <Text style={L.cardTitle}>Repetições de stock</Text>
-              <Text style={L.label}>Repetições</Text>
-              <TextInput style={L.input} value={stockRep} onChangeText={setStockRep} keyboardType="number-pad" placeholderTextColor="#555" />
-              <Text style={L.label}>Valor / pacote</Text>
-              <TextInput style={L.input} value={stockVal} onChangeText={setStockVal} placeholderTextColor="#555" placeholder="1024" />
+              <Text style={L.label}>Repetições de stock</Text>
+              <View style={L.row}>
+                {[2, 3].map((n) => <Pressable key={n} style={[L.chip, Number(stockRep) === n && L.chipOn]} onPress={() => setStockRep(String(n))}><Text style={[L.chipT, Number(stockRep) === n && L.chipTOn]}>{n} vezes</Text></Pressable>)}
+              </View>
               <SimRow v={stockSim} set={setStockSim} />
-              <Text style={L.label}>Número fixo SIM {stockSim}</Text>
-              <TextInput style={L.input} value={stockSim === 1 ? fixed1 : fixed2} onChangeText={stockSim === 1 ? setFixed1 : setFixed2} keyboardType="phone-pad" placeholder="84xxxxxxx" placeholderTextColor="#555" />
-              <Pressable style={[L.btn, { marginBottom: 8 }]} onPress={async () => { try { const v = (stockSim === 1 ? fixed1 : fixed2).replace(/\D/g, ''); const ok = await Native?.setFixedNumber?.(stockSim, v); if (ok === false) throw new Error('Número inválido. Usa 9 dígitos começando por 84 ou 85.'); fb('Número fixo SIM ' + stockSim + ' guardado.'); } catch (e: any) { fb(e?.message || String(e), true); } }}><Text style={L.btnT}>GUARDAR NÚMERO FIXO SIM {stockSim}</Text></Pressable>
+              <Text style={L.kvL}>Sequência original da operadora: *109# → 2 → 3 → 3 → 2. Não usa número fixo e não envia pacote de internet 7.</Text>
               <Pressable style={L.btnRed} onPress={executarStock} disabled={busy}><Text style={L.btnT}>EXECUTAR STOCK</Text></Pressable>
             </View>
           </>

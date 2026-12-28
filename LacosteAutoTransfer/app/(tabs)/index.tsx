@@ -6,7 +6,7 @@ import * as Application from 'expo-application';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
-import { API_BASE_URL } from '../../src/api';
+import { API_BASE_URL, api } from '../../src/api';
 import { humanValue } from '../../src/format';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
@@ -31,27 +31,38 @@ export default function Painel() {
 
   function fb(t: string, isErr = false) { setMsg(t); setErr(isErr); }
 
+  function atualizarContagem(expira: string) {
+    const dt = new Date(expira);
+    const ms = dt.getTime() - Date.now();
+    if (!Number.isFinite(dt.getTime()) || ms <= 0) { setExpiraInfo('Plano expirado — renova no bot'); return; }
+    const total = Math.floor(ms / 1000);
+    const d = Math.floor(total / 86400);
+    const h = Math.floor((total % 86400) / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = total % 60;
+    setExpiraInfo(`${d}d ${String(h).padStart(2,'0')}h ${String(m).padStart(2,'0')}m ${String(sec).padStart(2,'0')}s · ${dt.toLocaleString('pt-PT')}`);
+  }
+
   useEffect(() => {
+    let countdown: ReturnType<typeof setInterval> | null = null;
     (async () => {
       let id = '';
       try { if (Native?.getAndroidId) id = String(await Native.getAndroidId() || ''); } catch {}
       if (!id) id = String(Application.androidId || '');
       setDeviceId(id);
-      try {
-        const exp = await AsyncStorage.getItem('license_expires_at');
-        if (exp) {
-          const dt = new Date(exp);
-          const ms = dt.getTime() - Date.now();
-          if (ms > 0) {
-            const d = Math.floor(ms / 86400000);
-            const h = Math.floor((ms % 86400000) / 3600000);
-            setExpiraInfo((d > 0 ? d + ' dia(s) e ' + h + 'h' : h + 'h') + ' · expira ' + dt.toLocaleString('pt-PT'));
-          } else setExpiraInfo('Expirado — volta à ativação');
-        } else setExpiraInfo('Sessão ativa');
-      } catch {}
       const token = await AsyncStorage.getItem('device_token');
+      let exp = await AsyncStorage.getItem('license_expires_at');
       if (token && id) {
-        const h = { 'x-android-id': id, 'x-app-token': token, Accept: 'application/json' };
+        try {
+          const lic: any = await api.licenseStatus();
+          const serverExp = lic?.license?.expires_at || lic?.license?.expiresAt || lic?.expiresAt || '';
+          if (serverExp) { exp = String(serverExp); await AsyncStorage.setItem('license_expires_at', exp); }
+        } catch {}
+      }
+      if (exp) atualizarContagem(exp); else setExpiraInfo(token ? 'Plano ativo — a sincronizar validade' : 'Sessão — não ativada');
+      countdown = setInterval(() => { if (exp) atualizarContagem(exp); }, 1000);
+      if (token && id) {
+        const h = { Authorization: `Bearer ${token}`, 'x-android-id': id, Accept: 'application/json' };
         try {
           const r = await fetch(API_BASE_URL + '/v1/device/dashboard', { headers: h });
           const j = await r.json();
@@ -76,6 +87,7 @@ export default function Painel() {
         } catch {}
       }
     })();
+    return () => { if (countdown) clearInterval(countdown); };
   }, []);
 
   async function consultarSaldo(sim: number) {
@@ -97,7 +109,7 @@ export default function Painel() {
       if (!token || !deviceId) throw new Error('Ativa o dispositivo primeiro');
       const r = await fetch(API_BASE_URL + '/v1/device/expiration-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-android-id': deviceId, 'x-app-token': token },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'x-android-id': deviceId },
         body: JSON.stringify({ hour: hour.trim(), destination: dest.trim(), autoSend }),
       });
       const j = await r.json();

@@ -6,6 +6,12 @@ import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
+
+function nativeCall(name: string, ...args: any[]) {
+  const fn = Native?.[name];
+  if (typeof fn !== 'function') throw new Error(`Função nativa ${name} indisponível. Recompila o APK com o módulo MozUssd atualizado.`);
+  return fn(...args);
+}
 const TYPES = ['Operações', 'USSD', 'SMS', 'API', 'Android', 'Pagamentos'] as const;
 
 export default function Logs() {
@@ -17,11 +23,10 @@ export default function Logs() {
     setMsg('A carregar…');
     try {
       let data: any = null;
-      if (tipo === 'USSD' && Native?.getUssdHistory) data = await Native.getUssdHistory();
-      else if (tipo === 'SMS' && Native?.getSmsHistory) data = await Native.getSmsHistory();
-      else if (tipo === 'Operações' && Native?.getLocalExecutionLog) data = await Native.getLocalExecutionLog();
-      else if (Native?.getDiagnostics) data = await Native.getDiagnostics();
-      else if (Native?.getOrderExecutorHistory) data = await Native.getOrderExecutorHistory();
+      if (tipo === 'USSD') data = await nativeCall('getUssdHistory');
+      else if (tipo === 'SMS') data = await nativeCall('getSmsHistory');
+      else if (tipo === 'Operações') data = await nativeCall('getLocalExecutionLog');
+      else data = await nativeCall('getDiagnostics');
       setText(JSON.stringify(data ?? { empty: true, tipo }, null, 2));
       setMsg('Atualizado');
     } catch (e: any) { setText(String(e?.message || e)); setMsg('Erro'); }
@@ -43,9 +48,9 @@ export default function Logs() {
           ))}
         </View>
         <Pressable style={L.btnPrimary} onPress={atualizar}><Text style={L.btnPrimaryT}>ATUALIZAR LOGS</Text></Pressable>
-        <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { try { await copyText(text); setMsg('Copiado'); } catch (e: any) { setMsg(e?.message || 'Falha ao copiar.'); } }}><Text style={L.btnT}>COPIAR JSON</Text></Pressable>
+        <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { try { await copyText(String(text || '')); setMsg('JSON copiado para a área de transferência.'); } catch (e: any) { setMsg(e?.message || 'Falha ao copiar.'); } }}><Text style={L.btnT}>COPIAR JSON</Text></Pressable>
         <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => {
-          try { await Native?.clearDiagnostics?.(); await Native?.clearSmsHistory?.(); setText('—'); setMsg('Logs locais limpos'); }
+          try { await nativeCall('clearDiagnostics'); await nativeCall('clearSmsHistory'); setText('—'); setMsg('Logs locais limpos'); }
           catch (e: any) { setMsg(e?.message || String(e)); }
         }}><Text style={L.btnT}>LIMPAR LOGS LOCAIS</Text></Pressable>
         <View style={[L.card, { marginTop: 12 }]}><Text style={{ color: '#9e9e9e', fontSize: 11, fontFamily: 'monospace' }} selectable>{text}</Text></View>

@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
-import * as Clipboard from 'expo-clipboard';
+import { copyText } from '../src/clipboard';
 import { requireNativeModule } from 'expo-modules-core';
 import { useRouter } from 'expo-router';
 import { api, API_BASE_URL } from '../src/api';
@@ -103,9 +103,8 @@ export default function Ativacao() {
       return;
     }
     try {
-      await Clipboard.setStringAsync(String(id));
+      await copyText(String(id));
       setOkMsg('Android ID copiado.');
-      if (Platform.OS === 'android') ToastAndroid.show('Copiado', ToastAndroid.SHORT);
     } catch (e: any) {
       setErro(e?.message || 'Falha ao copiar. Podes selecionar o ID e copiar manualmente.');
     }

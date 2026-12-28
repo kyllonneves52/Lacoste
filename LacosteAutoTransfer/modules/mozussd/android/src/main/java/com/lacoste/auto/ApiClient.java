@@ -278,12 +278,22 @@ public class ApiClient {
                         JSONObject ped = new JSONObject();
                         ped.put("pedidoId", job.optString("jobId", job.optString("id", "")));
                         ped.put("jobId", job.optString("jobId", ""));
-                        ped.put("type", job.optString("type", "megas"));
+                        String tipo = job.optString("type", job.optString("tipo", "megas"));
+                        ped.put("type", tipo);
+                        ped.put("tipo", tipo);
                         ped.put("sim", job.optInt("sim", 1));
-                        if (job.has("number")) ped.put("numero", job.optString("number"));
-                        if (job.has("destination")) ped.put("numero", job.optString("destination"));
-                        if (job.has("mb")) ped.put("quantidadeMB", job.optInt("mb"));
-                        if (job.has("quantityMb")) ped.put("quantidadeMB", job.optInt("quantityMb"));
+                        // API legacy job usa numero/quantidadeMB; o contrato nativo antigo
+                        // usava number/destination e mb/quantityMb. Aceitar ambos evita perder
+                        // os dados antes de MonitorService validar o pedido.
+                        String numero = job.optString("numero", "");
+                        if (numero.isEmpty()) numero = job.optString("number", "");
+                        if (numero.isEmpty()) numero = job.optString("destination", "");
+                        if (!numero.isEmpty()) ped.put("numero", numero);
+                        int quantidade = job.optInt("quantidadeMB", 0);
+                        if (quantidade <= 0) quantidade = job.optInt("mb", 0);
+                        if (quantidade <= 0) quantidade = job.optInt("quantityMb", 0);
+                        if (quantidade > 0) ped.put("quantidadeMB", quantidade);
+                        if (job.has("valorMT")) ped.put("valorMT", job.optDouble("valorMT", 0));
                         if (job.has("repetitions")) ped.put("stockRepetitions", job.optInt("repetitions"));
                         if (job.has("targetValue")) ped.put("stockTarget", job.optString("targetValue"));
                         pedidos.put(ped);

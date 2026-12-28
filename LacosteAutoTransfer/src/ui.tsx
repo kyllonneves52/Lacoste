@@ -32,8 +32,8 @@ export const colors = {
 };
 
 export const layout = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
-  scroll: { padding: 16, paddingBottom: 40 },
+  root: { flex: 1, width: '100%', alignSelf: 'stretch', backgroundColor: '#000' },
+  scroll: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 44, width: '100%' },
   h1: { color: '#fff', fontSize: 22, fontWeight: '900', marginBottom: 12 },
   section: {
     color: '#888',
@@ -48,8 +48,8 @@ export const layout = StyleSheet.create({
     backgroundColor: '#111',
     borderWidth: 1,
     borderColor: '#222',
-    borderRadius: 16,
-    padding: 14,
+    borderRadius: 13,
+    padding: 13,
     marginBottom: 10,
   },
   cardTitle: { color: '#fff', fontSize: 15, fontWeight: '700', marginBottom: 10 },
@@ -62,8 +62,8 @@ export const layout = StyleSheet.create({
     backgroundColor: '#1f1f1f',
     borderWidth: 1,
     borderColor: '#333',
-    borderRadius: 12,
-    paddingVertical: 13,
+    borderRadius: 10,
+    paddingVertical: 12,
     alignItems: 'center',
   },
   btnRed: {
@@ -71,8 +71,8 @@ export const layout = StyleSheet.create({
     backgroundColor: '#1a0a0a',
     borderWidth: 1,
     borderColor: '#e53935',
-    borderRadius: 12,
-    paddingVertical: 13,
+    borderRadius: 10,
+    paddingVertical: 12,
     alignItems: 'center',
   },
   btnPrimary: {
@@ -134,9 +134,9 @@ export const layout = StyleSheet.create({
 
 const s = StyleSheet.create({
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#222',
     backgroundColor: '#0a0a0a',

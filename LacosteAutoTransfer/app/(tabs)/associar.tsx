@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, TextInput } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import { copyText } from '../../src/clipboard';
 import * as Application from 'expo-application';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireNativeModule } from 'expo-modules-core';
@@ -37,7 +37,7 @@ export default function Associar() {
         <View style={L.card}>
           <Text style={L.label}>Android ID</Text>
           <Text style={{ color: '#fff', marginBottom: 8 }} selectable>{androidId || '…'}</Text>
-          <Pressable style={L.btn} onPress={async () => { await Clipboard.setStringAsync(androidId); fb('ID copiado'); }}><Text style={L.btnT}>COPIAR ID</Text></Pressable>
+          <Pressable style={L.btn} onPress={async () => { try { await copyText(androidId); fb('Copiado'); } catch (e: any) { fb(e?.message || 'Falha ao copiar.', true); } }}><Text style={L.btnT}>COPIAR ID</Text></Pressable>
           <Text style={[L.label, { marginTop: 12 }]}>Token</Text>
           <TextInput style={L.input} value={token} onChangeText={setToken} autoCapitalize="none" placeholderTextColor="#555" />
           <Text style={L.label}>ID do grupo</Text>

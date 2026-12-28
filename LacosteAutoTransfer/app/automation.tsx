@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, ScrollView, Text, TextInput, TouchableOpacity, StyleSheet } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import { API_BASE_URL } from '../src/api';
+import { humanValue } from '../src/format';
+import { copyText } from '../src/clipboard';
 
 const Native = requireNativeModule('MozUssd');
 
@@ -13,6 +15,7 @@ export default function Automation() {
   const [enabled, setEnabled] = useState(false);
   const [status, setStatus] = useState<any>(null);
   const [busy, setBusy] = useState(false);
+  const [copyMsg, setCopyMsg] = useState('');
 
   async function refresh() {
     try {
@@ -97,7 +100,7 @@ export default function Automation() {
       <Text style={s.label}>URL base da API</Text>
       <Text selectable style={s.input}>{API_BASE_URL}</Text>
       <Text style={s.label}>Android ID (copiar no app / bot)</Text>
-      <TextInput value={deviceId} onChangeText={setDeviceId} autoCapitalize="none" style={s.input} />
+      <TextInput value={deviceId} onChangeText={setDeviceId} autoCapitalize="none" style={s.input} /><TouchableOpacity style={s.secondary} onPress={async()=>{try{await copyText(deviceId);setCopyMsg('Copiado');}catch(e:any){setCopyMsg(e?.message||'Falha ao copiar.');}}}><Text style={s.buttonText}>COPIAR ANDROID ID</Text></TouchableOpacity>{copyMsg?<Text style={s.info}>{copyMsg}</Text>:null}
       <Text style={s.label}>Token do dispositivo (enviado pelo bot ao associar)</Text>
       <TextInput value={deviceToken} onChangeText={setDeviceToken} secureTextEntry autoCapitalize="none" style={s.input} />
       <TouchableOpacity style={s.button} onPress={() => save()} disabled={busy}>
@@ -118,9 +121,9 @@ export default function Automation() {
       </TouchableOpacity>
       <Text style={s.section}>Estado do executor de pedidos</Text>
       <Text style={s.info}>O executor apresenta a fase atual, o pedido em curso e erros reais de comunicação. A consulta à API continua no intervalo de 5 segundos; a velocidade das etapas USSD não é alterada.</Text>
-      <Text style={s.info}>{status ? JSON.stringify({ config: status.config, remote: status.remote, executor: status.executor }, null, 2) : 'A carregar…'}</Text>
+      <Text style={s.info}>{status ? humanValue({ config: status.config, remote: status.remote, executor: status.executor }) : 'A carregar…'}</Text>
       <Text style={s.section}>Últimos relatórios</Text>
-      <Text style={s.info}>{status?.history?.length ? JSON.stringify(status.history, null, 2) : 'Ainda não existem resultados confirmados pelo servidor neste dispositivo.'}</Text>
+      <Text style={s.info}>{status?.history?.length ? humanValue(status.history) : 'Ainda não existem resultados confirmados pelo servidor neste dispositivo.'}</Text>
     </ScrollView>
   );
 }

@@ -118,6 +118,13 @@ class MozUssdModule : Module() {
       MozUssdFacade.androidId(app())
     }
 
+    AsyncFunction("copyToClipboard") { value: String ->
+      val c = app().applicationContext
+      val clipboard = c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+      clipboard.setPrimaryClip(android.content.ClipData.newPlainText("LACOSTE AUTO", value))
+      true
+    }
+
     AsyncFunction("getPermissionStatus") {
       MozUssdFacade.permissionStatus(app())
     }
@@ -130,6 +137,10 @@ class MozUssdModule : Module() {
     AsyncFunction("resetAllDailyLimits") {
       MozUssdFacade.resetAllDailyLimits(app())
       true
+    }
+
+    AsyncFunction("getFixedNumbers") {
+      MozUssdFacade.fixedNumbers(app())
     }
 
     AsyncFunction("setFixedNumber") { sim: Int, number: String ->

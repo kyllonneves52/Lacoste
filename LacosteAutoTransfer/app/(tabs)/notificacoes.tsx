@@ -5,6 +5,7 @@ import * as Application from 'expo-application';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
 import { API_BASE_URL } from '../../src/api';
+import { humanValue } from '../../src/format';
 
 export default function Notificacoes() {
   const [items, setItems] = useState<any[]>([]);
@@ -36,7 +37,7 @@ export default function Notificacoes() {
           <View style={L.card}><Text style={L.kvL}>Sem notificações.</Text></View>
         ) : items.map((n, i) => (
           <View key={String(n.id || i)} style={L.card}>
-            <Text style={{ color: '#fff', fontSize: 13 }}>{n.message || n.text || JSON.stringify(n)}</Text>
+            <Text style={{ color: '#fff', fontSize: 13 }}>{n.message || n.text || humanValue(n)}</Text>
             {n.created_at ? <Text style={L.kvL}>{n.created_at}</Text> : null}
           </View>
         ))}

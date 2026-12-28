@@ -60,20 +60,26 @@ public final class SmsStore extends SQLiteOpenHelper {
             } catch (Exception e) {
                 return null; // duplicate fingerprint
             }
-            boolean receipts = config != null && config.optBoolean("enabled", false);
             boolean payments = config != null && config.optBoolean("paymentEnabled", false);
+            // O URL configurado para pagamentos aponta a /api/recibo; não enviar
+            // também o payload genérico {texto} para esse mesmo endpoint.
+            boolean receipts = config != null && config.optBoolean("enabled", false) && !payments;
             if (receipts) {
                 String url = config.optString("url", SmsDeliveryPolicy.DEFAULT_URL);
                 String key = config.optString("encryptedKey", "");
                 insertDelivery(db, id, "recibo", url, key);
             }
-            if (payments && remote != null) {
-                Object base = remote.get("baseUrl");
-                Object deviceId = remote.get("deviceId");
-                Object deviceToken = remote.get("deviceToken");
-                if (base != null && deviceId != null) {
-                    String url = String.valueOf(base).replaceAll("/$", "") + "/devices/" + deviceId + "/sms";
-                    String key = deviceToken != null ? SmsSecrets.INSTANCE.seal(String.valueOf(deviceToken)) : "";
+            if (payments) {
+                // O endpoint real da API é POST /api/recibo e autentica com o
+                // token individual devolvido por /v1/device/sms/register.
+                // O endpoint /devices/{id}/sms não existe nesta API.
+                String url = config == null ? "" : config.optString("url", "").trim();
+                if (url.isEmpty() && remote != null) {
+                    Object base = remote.get("baseUrl");
+                    if (base != null) url = String.valueOf(base).replaceAll("/$", "") + "/api/recibo";
+                }
+                String key = config == null ? "" : config.optString("encryptedKey", "");
+                if (!url.isEmpty() && !key.isEmpty()) {
                     insertDelivery(db, id, "pagamento", url, key);
                 }
             }

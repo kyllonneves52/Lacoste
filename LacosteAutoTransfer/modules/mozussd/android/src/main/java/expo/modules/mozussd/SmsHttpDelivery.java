@@ -25,7 +25,10 @@ public final class SmsHttpDelivery {
             if (token != null && !token.isEmpty()) {
                 conn.setRequestProperty("Authorization", "Bearer " + token);
             }
-            if (smsId != null) conn.setRequestProperty("X-Sms-Id", smsId);
+            if (smsId != null) {
+                conn.setRequestProperty("X-Sms-Id", smsId);
+                conn.setRequestProperty("Idempotency-Key", smsId);
+            }
             conn.setFixedLengthStreamingMode(body.length);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(body);

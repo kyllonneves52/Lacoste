@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import { copyText } from '../../src/clipboard';
 import { requireNativeModule } from 'expo-modules-core';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
@@ -27,6 +27,8 @@ export default function Logs() {
     } catch (e: any) { setText(String(e?.message || e)); setMsg('Erro'); }
   }
 
+  useEffect(() => { atualizar(); }, [tipo]);
+
   return (
     <View style={L.root}>
       <Header subtitle="Logs do sistema" />
@@ -41,7 +43,7 @@ export default function Logs() {
           ))}
         </View>
         <Pressable style={L.btnPrimary} onPress={atualizar}><Text style={L.btnPrimaryT}>ATUALIZAR LOGS</Text></Pressable>
-        <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { await Clipboard.setStringAsync(text); setMsg('JSON copiado'); }}><Text style={L.btnT}>COPIAR JSON</Text></Pressable>
+        <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { try { await copyText(text); setMsg('Copiado'); } catch (e: any) { setMsg(e?.message || 'Falha ao copiar.'); } }}><Text style={L.btnT}>COPIAR JSON</Text></Pressable>
         <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => {
           try { await Native?.clearDiagnostics?.(); await Native?.clearSmsHistory?.(); setText('—'); setMsg('Logs locais limpos'); }
           catch (e: any) { setMsg(e?.message || String(e)); }

@@ -3,6 +3,7 @@ import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, Linkin
 import { requireNativeModule } from 'expo-modules-core';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
+import { humanValue } from '../../src/format';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
 type Tab = 'Manual' | 'Estado' | 'Consulta' | 'SMS';
@@ -22,6 +23,8 @@ export default function Operacoes() {
   const [stockRep, setStockRep] = useState('1');
   const [stockVal, setStockVal] = useState('');
   const [stockSim, setStockSim] = useState(1);
+  const [fixed1, setFixed1] = useState('');
+  const [fixed2, setFixed2] = useState('');
   const [saldo1, setSaldo1] = useState('—');
   const [saldo2, setSaldo2] = useState('—');
 
@@ -32,7 +35,7 @@ export default function Operacoes() {
       setStatus(st);
     } catch {}
   }, []);
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { refresh(); (async () => { try { const n = await Native?.getFixedNumbers?.(); setFixed1(String(n?.sim1 || '')); setFixed2(String(n?.sim2 || '')); } catch {} })(); }, [refresh]);
 
   function SimRow({ v, set }: { v: number; set: (n: number) => void }) {
     return (
@@ -62,6 +65,8 @@ export default function Operacoes() {
     finally { setBusy(false); }
   }
   async function executarStock() {
+    const fixed = stockSim === 1 ? fixed1 : fixed2;
+    if (!/^8[45]\d{7}$/.test(fixed.replace(/\D/g, ''))) { fb('Define primeiro o número fixo do SIM ' + stockSim + ' nesta tela e guarda.', true); return; }
     if (!Native?.startStock) { fb('startStock indisponível', true); return; }
     setBusy(true); fb('A executar stock…');
     try { const r = await Native.startStock(Number(stockRep) || 1, stockVal, stockSim); fb(typeof r === 'string' ? r : (r?.message || 'Stock iniciado')); }
@@ -73,7 +78,7 @@ export default function Operacoes() {
     try {
       if (!Native?.consultBalance) throw new Error('consultBalance indisponível');
       const r = await Native.consultBalance(s);
-      const t = typeof r === 'string' ? r : (r?.mb ?? r?.message ?? JSON.stringify(r));
+      const t = typeof r === 'string' ? r : (r?.balanceMb ?? r?.mb ?? r?.message ?? humanValue(r));
       if (s === 1) setSaldo1(String(t)); else setSaldo2(String(t));
       fb('SIM ' + s + ' atualizado');
     } catch (e: any) { fb(e?.message || String(e), true); }
@@ -126,6 +131,9 @@ export default function Operacoes() {
               <Text style={L.label}>Valor / pacote</Text>
               <TextInput style={L.input} value={stockVal} onChangeText={setStockVal} placeholderTextColor="#555" placeholder="1024" />
               <SimRow v={stockSim} set={setStockSim} />
+              <Text style={L.label}>Número fixo SIM {stockSim}</Text>
+              <TextInput style={L.input} value={stockSim === 1 ? fixed1 : fixed2} onChangeText={stockSim === 1 ? setFixed1 : setFixed2} keyboardType="phone-pad" placeholder="84xxxxxxx" placeholderTextColor="#555" />
+              <Pressable style={[L.btn, { marginBottom: 8 }]} onPress={async () => { try { const v = (stockSim === 1 ? fixed1 : fixed2).replace(/\D/g, ''); const ok = await Native?.setFixedNumber?.(stockSim, v); if (ok === false) throw new Error('Número inválido. Usa 9 dígitos começando por 84 ou 85.'); fb('Número fixo SIM ' + stockSim + ' guardado.'); } catch (e: any) { fb(e?.message || String(e), true); } }}><Text style={L.btnT}>GUARDAR NÚMERO FIXO SIM {stockSim}</Text></Pressable>
               <Pressable style={L.btnRed} onPress={executarStock} disabled={busy}><Text style={L.btnT}>EXECUTAR STOCK</Text></Pressable>
             </View>
           </>

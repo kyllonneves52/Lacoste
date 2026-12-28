@@ -26,9 +26,9 @@ export default function Precos() {
         setLucroHoje(String(lu) + (String(lu).includes('MT') ? '' : ' MT'));
       } catch {}
       try {
-        const r = await fetch(API_BASE_URL + '/v1/packages/margins', { headers: h });
+        const r = await fetch(API_BASE_URL + '/v1/device/profits', { headers: h });
         const j = await r.json();
-        setMargens(Array.isArray(j) ? j : (j.items || j.margins || []));
+        setMargens(Array.isArray(j) ? j : (j.packages || j.items || j.margins || []));
       } catch {}
     } catch {}
   }
@@ -39,13 +39,13 @@ export default function Precos() {
     try {
       const token = await AsyncStorage.getItem('device_token');
       const id = String(Application.androidId || '');
-      const r = await fetch(API_BASE_URL + '/v1/packages/margins', {
+      const r = await fetch(API_BASE_URL + '/v1/device/profit-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-android-id': id, 'x-app-token': token || '' },
-        body: JSON.stringify({ package: pkg.trim(), margin: Number(margem), margem: Number(margem) }),
+        body: JSON.stringify({ mb: Number(pkg), profitMt: Number(margem) }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok && j.ok === false) throw new Error(j.message || 'Falha');
+      if (!r.ok || j.ok === false) throw new Error(j.message || 'Falha ao guardar margem.');
       setMsg('Margem guardada');
       load();
     } catch (e: any) { setErr(true); setMsg(e?.message || String(e)); }

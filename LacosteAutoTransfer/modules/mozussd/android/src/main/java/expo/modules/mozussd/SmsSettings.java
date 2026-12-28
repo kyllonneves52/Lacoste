@@ -23,7 +23,13 @@ public final class SmsSettings {
         }
     }
 
-    public final boolean enabled(Context c) { return raw(c).optBoolean("enabled", false); }
+    // A receção de SMS de pagamento também precisa de manter o receiver ativo.
+    // Algumas versões do ecrã guardavam paymentEnabled=true mas enabled=false,
+    // fazendo o BroadcastReceiver ignorar todos os SMS.
+    public final boolean enabled(Context c) {
+        JSONObject cfg = raw(c);
+        return cfg.optBoolean("enabled", false) || cfg.optBoolean("paymentEnabled", false);
+    }
     public final boolean background(Context c) { return raw(c).optBoolean("backgroundEnabled", false); }
 
     public final boolean smsPermission(Context c) {
@@ -54,6 +60,7 @@ public final class SmsSettings {
             raw.put("url", url);
             raw.put("hasApiKey", !raw.optString("encryptedKey").isEmpty());
             raw.remove("encryptedKey");
+            raw.remove("apiKey");
             raw.put("smsPermission", smsPermission(c));
             boolean notif = true;
             if (Build.VERSION.SDK_INT >= 33) {
@@ -86,6 +93,7 @@ public final class SmsSettings {
                 String key = input.optString("apiKey", "").trim();
                 if (!key.isEmpty()) cur.put("encryptedKey", SmsSecrets.INSTANCE.seal(key));
             }
+            cur.remove("apiKey"); // nunca persistir o token em texto simples
             prefs(c).edit().putString("config", cur.toString()).apply();
             if (enabled(c)) {
                 try { SmsForwarder.INSTANCE.kick(c, null); } catch (Exception ignored) {}

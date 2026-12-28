@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, TextInput } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Application from 'expo-application';
+import { API_BASE_URL } from '../../src/api';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
+import { humanValue } from '../../src/format';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
 
@@ -11,7 +15,23 @@ export default function Pagamentos() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState(false);
   const [hist, setHist] = useState('—');
+  const [pending, setPending] = useState<any[]>([]);
   const fb = (t: string, e = false) => { setMsg(t); setErr(e); };
+
+  async function atualizarPendentes() {
+    try {
+      const token = await AsyncStorage.getItem('device_token');
+      const id = String((Native?.getAndroidId ? await Native.getAndroidId() : null) || Application.androidId || '');
+      if (!token || !id) throw new Error('Dispositivo não ativado.');
+      const response = await fetch(API_BASE_URL + '/v1/device/payment-queue', { headers: { 'x-android-id': id, 'x-app-token': token, Accept: 'application/json' } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || data.error || 'Falha ao consultar pagamentos.');
+      setPending(Array.isArray(data.items) ? data.items : []);
+      fb('Pagamentos atualizados.');
+    } catch (e: any) { fb(e?.message || String(e), true); }
+  }
+
+  useEffect(() => { atualizarPendentes(); (async () => { try { const h = await Native?.getSmsHistory?.(); setHist(humanValue(h)); } catch {} })(); }, []);
 
   return (
     <View style={L.root}>
@@ -25,25 +45,28 @@ export default function Pagamentos() {
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => {
             try {
               const st = Native?.getServiceStatus ? await Native.getServiceStatus() : await Native?.getStatus?.();
-              setHist(JSON.stringify(st, null, 2));
+              setHist(humanValue(st));
               fb('Estado atualizado');
             } catch (e: any) { fb(e?.message || String(e), true); }
           }}><Text style={L.btnT}>ATUALIZAR ESTADO</Text></Pressable>
         </View>
+        <Text style={L.section}>Fila real de pagamentos ({pending.length})</Text>
+        <Pressable style={L.btn} onPress={atualizarPendentes}><Text style={L.btnT}>ATUALIZAR FILA DA API</Text></Pressable>
+        {pending.length ? pending.map((p, i) => <View key={String(p.id || i)} style={L.card}><Text style={L.cardTitle}>{p.payment_id || p.id || 'Pagamento'}</Text><Text style={L.kvL}>{p.status || 'Pendente'} · {String(p.value_mt ?? '—')} MT</Text></View>) : <Text style={L.kvL}>Sem pagamentos pendentes carregados. Toca em atualizar para consultar a API.</Text>}
         <Text style={L.section}>Comprovativo</Text>
         <View style={L.card}>
           <TextInput style={L.input} value={id} onChangeText={setId} placeholder="ID" placeholderTextColor="#555" />
           <Pressable style={L.btnPrimary} onPress={async () => {
             try {
               const r = await Native?.searchReceiptById?.(id.trim());
-              setHist(JSON.stringify(r, null, 2));
+              setHist(humanValue(r));
               fb('Pesquisa OK');
             } catch (e: any) { fb(e?.message || String(e), true); }
           }}><Text style={L.btnPrimaryT}>PESQUISAR COMPROVATIVO</Text></Pressable>
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => {
             try {
               const h = await Native?.getSmsHistory?.();
-              setHist(JSON.stringify(h, null, 2));
+              setHist(humanValue(h));
               fb('Histórico atualizado');
             } catch (e: any) { fb(e?.message || String(e), true); }
           }}><Text style={L.btnT}>ATUALIZAR HISTÓRICO</Text></Pressable>

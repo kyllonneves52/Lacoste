@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
 import { API_BASE_URL } from '../../src/api';
+import { humanValue } from '../../src/format';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
 
@@ -54,10 +55,10 @@ export default function Painel() {
         try {
           const r = await fetch(API_BASE_URL + '/v1/device/dashboard', { headers: h });
           const j = await r.json();
-          setVendas(String(j.vendas ?? j.sales ?? j.salesToday ?? 0));
+          setVendas(String(j.ordersToday ?? j.vendas ?? j.sales ?? j.salesToday ?? 0));
           setMbHoje(String(j.mb ?? j.mbToday ?? j.megas ?? 0));
-          const lu = j.lucro ?? j.profit ?? '—';
-          const re = j.receita ?? j.revenue ?? '—';
+          const lu = j.profit ?? j.lucro ?? '—';
+          const re = j.revenue ?? j.receita ?? '—';
           setLucro(String(lu) + (String(lu).includes('MT') ? '' : ' MT'));
           setReceita(String(re) + (String(re).includes('MT') ? '' : ' MT'));
         } catch {}
@@ -82,7 +83,7 @@ export default function Painel() {
     try {
       if (!Native?.consultBalance) throw new Error('consultBalance indisponível');
       const r = await Native.consultBalance(sim);
-      const txt = typeof r === 'string' ? r : (r?.mb ?? r?.balance ?? r?.message ?? JSON.stringify(r));
+      const txt = typeof r === 'string' ? r : (r?.balanceMb ?? r?.mb ?? r?.balance ?? r?.message ?? humanValue(r));
       if (sim === 1) setSim1(String(txt)); else setSim2(String(txt));
       fb('Saldo SIM ' + sim + ' atualizado.');
     } catch (e: any) { fb(e?.message || String(e), true); }
@@ -160,6 +161,7 @@ export default function Painel() {
         <View style={L.card}>
           <Text style={L.cardTitle}>Identificação do dispositivo</Text>
           <View style={L.kv}><Text style={L.kvL}>Android ID</Text><Text style={L.kvV} selectable>{deviceId || '—'}</Text></View>
+          <Pressable style={L.btn} onPress={async () => { if (!deviceId) return; try { await Native.copyToClipboard(String(deviceId)); setMsg('Copiado'); setErr(false); } catch { setMsg('Não foi possível copiar o Android ID.'); setErr(true); } }}><Text style={L.btnT}>COPIAR ANDROID ID</Text></Pressable>
         </View>
 
         <Text style={L.section}>Novidades</Text>

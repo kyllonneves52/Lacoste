@@ -365,6 +365,14 @@ public final class MozUssdFacade {
     return "";
   }
 
+  public static Map<String, String> fixedNumbers(Context c) {
+    android.content.SharedPreferences p = appPrefs(c);
+    Map<String, String> out = new HashMap<>();
+    out.put("sim1", p.getString("fixed_sim1", ""));
+    out.put("sim2", p.getString("fixed_sim2", ""));
+    return out;
+  }
+
   public static boolean setFixedNumber(Context c, int sim, String raw) {
     if (sim != 1 && sim != 2) return false;
     String n = raw == null ? "" : raw.replaceAll("\\D", "");

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import * as Application from 'expo-application';
@@ -21,12 +21,12 @@ export default function Pedidos() {
       const token = await AsyncStorage.getItem('device_token');
       const id = String((Native?.getAndroidId ? await Native.getAndroidId() : null) || Application.androidId || '');
       if (!token || !id) throw new Error('Dispositivo não ativado');
-      const r = await fetch(API_BASE_URL + '/v1/devices/' + encodeURIComponent(id) + '/pull', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-android-id': id, 'x-app-token': token },
-        body: JSON.stringify({ limit: 20 }),
+      const r = await fetch(API_BASE_URL + '/v1/device/orders?device_id=' + encodeURIComponent(id), {
+        method: 'GET',
+        headers: { 'x-android-id': id, 'x-app-token': token, Accept: 'application/json' },
       });
       const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.message || j.error || 'Não foi possível carregar pedidos da API.');
       const items = Array.isArray(j) ? j : (j.orders || j.pedidos || j.items || []);
       setLista(items);
       setMsg(items.length ? items.length + ' pedido(s)' : 'Sem pedidos na fila');
@@ -44,6 +44,8 @@ export default function Pedidos() {
       setErr(true); setMsg(e?.message || String(e));
     }
   }
+
+  useEffect(() => { carregar(); }, []);
 
   const filtered = lista.filter((p) => {
     const st = String(p.status || p.state || '').toLowerCase();

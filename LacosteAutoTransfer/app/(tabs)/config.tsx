@@ -5,6 +5,7 @@ import * as Application from 'expo-application';
 import { requireNativeModule } from 'expo-modules-core';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
+import { humanValue } from '../../src/format';
 import { api, API_BASE_URL } from '../../src/api';
 
 const Native: any = (() => { try { return requireNativeModule('MozUssd'); } catch { return null; } })();
@@ -33,6 +34,7 @@ export default function Config() {
       if (v[2][1]) setSmsMode(v[2][1]);
       if (v[3][1]) setFix1(v[3][1]);
       if (v[4][1]) setFix2(v[4][1]);
+      try { const nativeNums = await Native?.getFixedNumbers?.(); if (nativeNums?.sim1) setFix1(String(nativeNums.sim1)); if (nativeNums?.sim2) setFix2(String(nativeNums.sim2)); } catch {}
     })();
   }, []);
 
@@ -133,7 +135,7 @@ export default function Config() {
           <Pressable style={L.btnPrimary} onPress={async () => { try { await Native?.startBackgroundMonitor?.(); fb('Monitor iniciado'); } catch (e: any) { fb(e?.message || String(e), true); } }}><Text style={L.btnPrimaryT}>INICIAR MONITOR</Text></Pressable>
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { try { await Native?.stopBackgroundMonitor?.(); fb('Monitor parado'); } catch (e: any) { fb(e?.message || String(e), true); } }}><Text style={L.btnT}>PARAR MONITOR</Text></Pressable>
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { try { await Native?.syncFcm?.(); fb('FCM sincronizado'); } catch (e: any) { fb(e?.message || String(e), true); } }}><Text style={L.btnT}>SINCRONIZAR FCM</Text></Pressable>
-          <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { try { const h = await api.health(); fb('API: ' + JSON.stringify(h)); } catch (e: any) { fb(e?.message || String(e), true); } }}><Text style={L.btnT}>TESTAR API</Text></Pressable>
+          <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => { try { const h = await api.health(); fb('API: ' + humanValue(h)); } catch (e: any) { fb(e?.message || String(e), true); } }}><Text style={L.btnT}>TESTAR API</Text></Pressable>
         </View>
         {msg ? <Text style={err ? L.statusErr : L.status}>{msg}</Text> : null}
       </ScrollView>

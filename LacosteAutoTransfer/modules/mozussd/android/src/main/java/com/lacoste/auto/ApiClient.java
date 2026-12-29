@@ -423,6 +423,24 @@ public class ApiClient {
             jSONObject.put("toggleAtivo", Prefs.getComunicacaoAtiva(ctx));
             jSONObject.put("simAtivo", Prefs.getSimAtivo(ctx));
             jSONObject.put("simCreditoDisponivel", Prefs.getSimCreditoDisponivel(ctx));
+            // Estado do verificador SMS para .plano e avisos no bot
+            try {
+                boolean smsPerm = ctx.checkSelfPermission("android.permission.RECEIVE_SMS")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                jSONObject.put("smsPermission", smsPerm);
+            } catch (Exception ignored) {
+                jSONObject.put("smsPermission", false);
+            }
+            try {
+                boolean batteryOk = true;
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+                    if (pm != null) batteryOk = pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+                }
+                jSONObject.put("batteryUnrestricted", batteryOk);
+            } catch (Exception ignored) {
+                jSONObject.put("batteryUnrestricted", false);
+            }
             Map<String, String> heartbeatHeaders = new HashMap<>();
             if (!token.isEmpty()) heartbeatHeaders.put("X-App-Token", token);
             heartbeatHeaders.put("Authorization", "Bearer " + token);

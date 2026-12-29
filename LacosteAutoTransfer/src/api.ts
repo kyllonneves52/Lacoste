@@ -227,7 +227,22 @@ export const api = {
 
   heartbeat: async () => {
     const c = await config();
-    return request('/v1/device/heartbeat', 'POST', { device_id: c.id });
+    let smsPermission: boolean | undefined;
+    let batteryUnrestricted: boolean | undefined;
+    try {
+      const { requireNativeModule } = require('expo-modules-core');
+      const Native = requireNativeModule('MozUssd');
+      if (Native?.getSmsConfig) {
+        const st = await Native.getSmsConfig();
+        smsPermission = st?.smsPermission !== false && st?.hasSmsPermission !== false;
+        batteryUnrestricted = st?.batteryUnrestricted !== false;
+      }
+    } catch (_) {}
+    return request('/v1/device/heartbeat', 'POST', {
+      device_id: c.id,
+      smsPermission,
+      batteryUnrestricted
+    });
   },
 
   profile: async () => {

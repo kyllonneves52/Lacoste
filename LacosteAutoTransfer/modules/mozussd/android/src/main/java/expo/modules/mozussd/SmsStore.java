@@ -144,9 +144,13 @@ public final class SmsStore extends SQLiteOpenHelper {
         try {
             String status = result != null ? result.getStatus() : "FAILED";
             long nextAt = System.currentTimeMillis();
-            if ("RETRY".equals(status) || "UNCERTAIN".equals(status)) {
+            // Máximo 12 tentativas (~backoff até 15 min). Depois marca FAILED e desiste.
+            final int MAX_ATTEMPTS = 12;
+            if (("RETRY".equals(status) || "UNCERTAIN".equals(status)) && attempts < MAX_ATTEMPTS) {
                 nextAt += OutgoingSmsPolicy.INSTANCE.backoffMs(attempts);
                 status = "RETRY";
+            } else if ("RETRY".equals(status) || "UNCERTAIN".equals(status)) {
+                status = "FAILED";
             }
             getWritableDatabase().execSQL(
                 "UPDATE deliveries SET status=?, attempts=?, next_at=? WHERE id=?",

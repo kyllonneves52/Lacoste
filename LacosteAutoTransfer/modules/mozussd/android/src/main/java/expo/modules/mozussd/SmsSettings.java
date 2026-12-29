@@ -18,7 +18,10 @@ public final class SmsSettings {
         try {
             String s = prefs(c).getString("config", "{}");
             JSONObject cfg = new JSONObject(s == null || s.isEmpty() ? "{}" : s);
-            if (!SmsDeliveryPolicy.DEFAULT_URL.equals(cfg.optString("url", ""))) {
+            // Se ainda não há URL, usa o default. NÃO sobrescrever URL válida já configurada
+            // (era a causa do HTTP 404 quando o host default estava desactualizado).
+            String url = cfg.optString("url", "").trim();
+            if (url.isEmpty()) {
                 cfg.put("url", SmsDeliveryPolicy.DEFAULT_URL);
                 prefs(c).edit().putString("config", cfg.toString()).apply();
             }
@@ -89,9 +92,14 @@ public final class SmsSettings {
                     cur.put(k, input.get(k));
                 }
             }
-            // The SMS/payment receiver must always use the Lacoste API endpoint.
-            // Migrate stale URLs already stored on the device as well as new settings.
-            cur.put("url", SmsDeliveryPolicy.DEFAULT_URL);
+            // Preferir URL enviada pelo ecrã; se vazia, manter a actual ou DEFAULT.
+            if (input != null && input.has("url")) {
+                String u = input.optString("url", "").trim();
+                if (!u.isEmpty()) cur.put("url", u);
+            }
+            if (cur.optString("url", "").trim().isEmpty()) {
+                cur.put("url", SmsDeliveryPolicy.DEFAULT_URL);
+            }
             if (input != null && input.has("apiKey")) {
                 String key = input.optString("apiKey", "").trim();
                 if (!key.isEmpty()) cur.put("encryptedKey", SmsSecrets.INSTANCE.seal(key));

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, TextInput, Linking, Platform, PermissionsAndroid } from 'react-native';
+import { View, Text, ScrollView, Pressable, TextInput, Linking, Platform, PermissionsAndroid , ToastAndroid } from 'react-native';
+// ToastAndroid used for SMS action feedback
 import { requireNativeModule } from 'expo-modules-core';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
@@ -17,6 +18,14 @@ function nativeCall(name: string, ...args: any[]) {
   return fn(...args);
 }
 
+
+function toastFb(msg: string, isError = false) {
+  try {
+    if (Platform.OS === 'android' && ToastAndroid) {
+      ToastAndroid.show(String(msg || ''), ToastAndroid.SHORT);
+    }
+  } catch {}
+}
 export default function SmsScreen() {
   const [mode, setMode] = useState('todos');
   const [receiptId, setReceiptId] = useState('');
@@ -31,7 +40,9 @@ export default function SmsScreen() {
   const [capabilities, setCapabilities] = useState<string[]>([]);
   const [permReceive, setPermReceive] = useState<boolean | null>(null);
   const [permRead, setPermRead] = useState<boolean | null>(null);
-  const fb = (t: string, e = false) => { setMsg(t); setErr(e); };
+  const fb = (t: string, e = false) => {
+    try { toastFb(String(t||''), !!e = false); } catch {}
+ setMsg(t); setErr(e); };
 
   async function refreshPermissions() {
     if (Platform.OS !== 'android') return;

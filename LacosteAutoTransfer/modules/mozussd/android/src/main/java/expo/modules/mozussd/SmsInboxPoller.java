@@ -21,7 +21,7 @@ import org.json.JSONObject;
 public final class SmsInboxPoller {
     public static final SmsInboxPoller INSTANCE = new SmsInboxPoller();
     private static final Uri INBOX = Uri.parse("content://sms/inbox");
-    private static final long INTERVAL_MS = 1000L;
+    private static final long INTERVAL_MS = 1000L; // 1s (valor anterior do SmsInboxPoller)
     private static final long RECOVERY_WINDOW_MS = 30L * 60L * 1000L;
     private final Object lock = new Object();
     private HandlerThread thread;

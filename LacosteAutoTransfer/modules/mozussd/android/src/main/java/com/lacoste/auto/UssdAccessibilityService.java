@@ -98,6 +98,7 @@ public class UssdAccessibilityService extends AccessibilityService {
 
     // STOCK runs inside the same registered com.lacoste accessibility service as MB/credit.
     private volatile boolean stockMode = false;
+    private long stockStageStartedAt = 0L;
     private int stockTotal = 0, stockCurrent = 0, stockStage = 0, stockSim = 1;
     private String stockTarget = "", stockLastScreen = "";
     private long stockLastActionAt = 0L;
@@ -200,9 +201,10 @@ public class UssdAccessibilityService extends AccessibilityService {
 
         info.flags =
                 AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-                        | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+                        | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                        | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
 
-        info.notificationTimeout = 200L;
+        info.notificationTimeout = 50L;
 
         setServiceInfo(info);
 
@@ -225,6 +227,8 @@ public class UssdAccessibilityService extends AccessibilityService {
 
         lastEventMs = agora;
 
+        // Reagir rápido à mudança de ecrã USSD (stock/MB/saldo)
+        long delayEv = (stockMode || estado == Estado.SUBMENU || estado == Estado.EXECUTANDO) ? 60L : 120L;
         handler.postDelayed(
                 new Runnable() {
                     @Override
@@ -232,7 +236,7 @@ public class UssdAccessibilityService extends AccessibilityService {
                         processarEcraAtual();
                     }
                 },
-                500L
+                delayEv
         );
     }
 
@@ -354,6 +358,7 @@ public class UssdAccessibilityService extends AccessibilityService {
         if (sim != 1 && sim != 2) sim = 1;
         if (checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) { if (callback != null) callback.onError("Sem permissão CALL_PHONE."); return; }
         stockMode = true; stockTotal = repetitions; stockCurrent = 1; stockStage = 0; stockSim = sim;
+        stockStageStartedAt = System.currentTimeMillis();
         stockTarget = target; stockLastScreen = ""; stockLastActionAt = 0L; stockResults.clear(); stockCallback = callback;
         stockActionPending = false;
         lastStockState = "RUNNING"; lastStockSummary = ""; lastStockFinishedAt = 0L;
@@ -405,15 +410,27 @@ public class UssdAccessibilityService extends AccessibilityService {
             return;
         }
         long now = System.currentTimeMillis();
-        if (texto.equals(stockLastScreen) && now - stockLastActionAt < 1200L) return;
+        // Timeout por etapa: não fica pendurado nem cola no sítio errado
+        if (stockStageStartedAt > 0 && now - stockStageStartedAt > 25000L) {
+            AppLog.add(this, TAG, "[STOCK] TIMEOUT etapa " + (stockStage + 1) + " após " + (now - stockStageStartedAt) + "ms — campo/opção não apareceu");
+            finalizarStockRepeticao(false, "Timeout etapa " + (stockStage + 1) + ": a operadora não mostrou o campo/opção a tempo.");
+            return;
+        }
+        if (texto.equals(stockLastScreen) && now - stockLastActionAt < 400L) return;
 
         if (stockStage < 4) {
             String choice = new String[]{"2", "3", "3", "2"}[stockStage];
             int action = responderStock(root, choice, stockStage + 1, texto);
+            // 1 = clique menu; 2 = SET_TEXT + confirmar (stage avançado no callback)
             if (action == 1) {
                 stockLastScreen = texto; stockLastActionAt = now; stockStage++;
-                AppLog.add(this, TAG, "STOCK " + stockCurrent + "/" + stockTotal + " opção " + choice + " enviada; etapa=" + stockStage + "/5");
-            } else if (action == 0 && now - stockLastActionAt > 2500L) {
+                long ms1 = System.currentTimeMillis() - stockStageStartedAt;
+                AppLog.add(this, TAG, "[STOCK] etapa " + stockStage + " opção " + choice + " clicada em " + ms1 + "ms");
+                stockStageStartedAt = System.currentTimeMillis();
+            } else if (action == 2) {
+                stockLastScreen = texto; stockLastActionAt = now;
+                AppLog.add(this, TAG, "STOCK " + stockCurrent + "/" + stockTotal + " opção " + choice + " preenchida (SET_TEXT); a confirmar…");
+            } else if (action == 0 && now - stockLastActionAt > 1200L) {
                 stockLastActionAt = now;
                 AppLog.add(this, TAG, "STOCK aguarda campo/botão USSD; etapa=" + (stockStage + 1) + "/5; janela=" + String.valueOf(root.getPackageName()));
             }
@@ -450,34 +467,72 @@ public class UssdAccessibilityService extends AccessibilityService {
     /** Returns 0 when no action was possible, 1 when a menu option was clicked,
      *  and 2 when text was set and the send button is being clicked asynchronously. */
     private int responderStock(AccessibilityNodeInfo root, String value, int nextStage, String screen) {
-        AccessibilityNodeInfo field = encontrarPorId(root, "android:id/edit");
-        if (field == null) field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        AccessibilityNodeInfo field = encontrarCampoUssd(root);
         if (field != null) {
             try {
                 Bundle args = new Bundle();
                 args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value);
                 boolean ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                if (!ok) {
+                    // Fallback: focus + paste via ACTION_SET_TEXT retry
+                    field.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                    ok = field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                }
                 if (ok) {
                     stockActionPending = true;
                     final int expectedStage = stockStage;
+                    // Confirmar o mais rápido possível (operadora reage ao botão)
                     handler.postDelayed(() -> {
                         boolean clicked = clicarEnviarStockAtual();
+                        if (!clicked) clicked = clicarEnviarStockAtual(); // 2ª tentativa imediata
                         if (clicked && stockMode && stockStage == expectedStage) {
                             stockStage = nextStage;
                             stockLastScreen = screen;
                             stockLastActionAt = System.currentTimeMillis();
-                            AppLog.add(this, TAG, "STOCK texto " + value + " enviado e confirmado pelo botão; etapa=" + stockStage + "/5");
+                            long msCampo = System.currentTimeMillis() - stockStageStartedAt;
+                            AppLog.add(this, TAG, "[STOCK] etapa " + stockStage + " campo detectado e colado valor=" + value + " em " + msCampo + "ms, confirmado");
+                            stockStageStartedAt = System.currentTimeMillis();
                         } else {
                             stockLastActionAt = System.currentTimeMillis();
-                            AppLog.add(this, TAG, "STOCK texto " + value + " preenchido, mas botão Enviar/OK não foi encontrado; a etapa será repetida");
+                            AppLog.add(this, TAG, "STOCK texto " + value + " preenchido; botão Enviar/OK pendente");
                         }
                         stockActionPending = false;
-                    }, 180L);
+                    }, 80L);
                     return 2;
                 }
             } finally { field.recycle(); }
         }
-        return clicarOpcaoMenu(root, value) ? 1 : 0;
+        // Fallback: clicar opção de menu com o dígito/valor
+        if (clicarOpcaoMenu(root, value)) return 1;
+        if (clicarOpcaoContendo(root, value)) return 1;
+        return 0;
+    }
+
+    /** Procura o campo de input USSD em vários fabricantes. */
+    private AccessibilityNodeInfo encontrarCampoUssd(AccessibilityNodeInfo root) {
+        if (root == null) return null;
+        AccessibilityNodeInfo field = encontrarPorId(root, "android:id/edit");
+        if (field != null) return field;
+        field = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+        if (field != null) return field;
+        // Varredura: EditText class
+        return encontrarEditText(root);
+    }
+
+    private AccessibilityNodeInfo encontrarEditText(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        CharSequence cn = node.getClassName();
+        if (cn != null && cn.toString().toLowerCase(java.util.Locale.ROOT).contains("edittext") && node.isEditable()) {
+            return AccessibilityNodeInfo.obtain(node);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            AccessibilityNodeInfo found = encontrarEditText(child);
+            if (found != null) { child.recycle(); return found; }
+            child.recycle();
+        }
+        return null;
     }
 
     private boolean clicarEnviarStockAtual() {
@@ -536,7 +591,7 @@ public class UssdAccessibilityService extends AccessibilityService {
             finalizarStock(allOk, summary); return;
         }
         stockCurrent++; stockStage = 0; stockLastScreen = ""; stockLastActionAt = 0L;
-        handler.postDelayed(() -> { if (stockMode) { discarStock(); agendarTimeoutStock(); } }, 650L);
+        handler.postDelayed(() -> { if (stockMode) { discarStock(); agendarTimeoutStock(); } }, 300L);
     }
 
     private void finalizarStock(boolean success, String summary) {

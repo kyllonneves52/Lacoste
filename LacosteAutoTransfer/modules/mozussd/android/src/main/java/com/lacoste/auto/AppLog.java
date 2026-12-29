@@ -38,12 +38,17 @@ public class AppLog {
 
             File f = ficheiro(ctx);
 
+            // Evita "\n" literal visível nos logs
+            String safe = msg == null ? "" : msg
+                    .replace("\\n", " ")
+                    .replace('\n', ' ')
+                    .replace('\r', ' ');
             String linha =
                     FORMATO_HORA.format(new Date()) +
                     " [" +
                     tag +
                     "] " +
-                    msg +
+                    safe +
                     "\n";
 
             try (FileWriter fw = new FileWriter(f, true)) {

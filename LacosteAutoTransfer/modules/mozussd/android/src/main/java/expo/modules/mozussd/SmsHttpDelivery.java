@@ -50,11 +50,36 @@ public final class SmsHttpDelivery {
             if (code >= 200 && code < 300) status = "SENT";
             else if (code == 408 || code == 429 || code >= 500) status = "RETRY";
             else status = "FAILED";
-            return new SmsHttpResult(status, code, response, status + " HTTP " + code);
+            String apiMsg = extractMessage(response);
+            String detail = status + " HTTP " + code;
+            if (apiMsg != null && !apiMsg.isEmpty()) {
+                detail = detail + " — " + apiMsg;
+            } else if (response != null && !response.isEmpty() && response.length() < 240) {
+                detail = detail + " — " + response.replace('\n', ' ').replace('\r', ' ');
+            }
+            return new SmsHttpResult(status, code, response, detail);
         } catch (Exception e) {
             return new SmsHttpResult("UNCERTAIN", null, "", "Falha rede: " + e.getClass().getSimpleName());
         } finally {
             if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String extractMessage(String response) {
+        if (response == null) return "";
+        try {
+            String key = "\"message\"";
+            int m = response.indexOf(key);
+            if (m < 0) return "";
+            int c = response.indexOf(':', m + key.length());
+            if (c < 0) return "";
+            int q1 = response.indexOf('"', c + 1);
+            if (q1 < 0) return "";
+            int q2 = response.indexOf('"', q1 + 1);
+            if (q2 < 0) return "";
+            return response.substring(q1 + 1, q2);
+        } catch (Exception e) {
+            return "";
         }
     }
 }

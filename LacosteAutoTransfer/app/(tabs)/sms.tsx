@@ -217,9 +217,17 @@ export default function SmsScreen() {
           )}
           <Pressable style={[L.btn, { marginTop: 6 }]} onPress={async () => {
             try {
-              const r: any = await api.searchReceipt('TESTE');
+              const tok = (smsToken || (await AsyncStorage.getItem('sms_token')) || '').trim();
+              if (!tok) { fb('Guarda o token SMS primeiro', true); return; }
+              const r: any = await api.validateToken(tok);
+              const caps = Array.isArray(r?.capabilities) ? r.capabilities : [];
+              let modo = '—';
+              if (caps.includes('sms') && caps.includes('transfer')) modo = 'SMS + TRANSFERÊNCIA';
+              else if (caps.includes('sms')) modo = 'SÓ SMS';
+              else if (caps.includes('transfer')) modo = 'SÓ TRANSFERÊNCIA';
               setResult(humanValue(r));
-              fb('Ligação OK — API respondeu');
+              if (r?.ok) fb('Ligação OK, modo: ' + modo);
+              else fb(r?.message || 'Token recusado', true);
             } catch (e: any) {
               fb('Teste ligação: ' + (e?.message || String(e)), true);
             }
@@ -260,6 +268,8 @@ export default function SmsScreen() {
           <TextInput
             style={L.input}
             value={smsToken}
+              secureTextEntry={tokenOk}
+              placeholder={tokenOk ? '•••• token guardado' : 'Cola o token SMS aqui'}
             onChangeText={setSmsToken}
             placeholder="Cola o token SMS aqui"
             placeholderTextColor="#555"

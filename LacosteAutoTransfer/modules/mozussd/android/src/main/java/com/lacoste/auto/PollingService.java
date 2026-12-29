@@ -34,7 +34,7 @@ public final class PollingService {
                 } catch (Exception e) {
                     AppLog.add(app, "Polling", "Falha ao acordar processador: " + e.getMessage());
                 }
-                handler.postDelayed(this, 3000L);
+                handler.postDelayed(this, 15000L); // 15s sem spam; WAKE ainda vem do FCM/Monitor
             }
         };
         handler.post(runnable);

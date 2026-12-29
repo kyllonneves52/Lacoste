@@ -288,6 +288,18 @@ export const api = {
     if (r.token) await AsyncStorage.setItem('sms_token', r.token);
     return r;
   },
-  searchReceipt: async (reference: string) => request('/v1/device/receipts/' + encodeURIComponent(reference)),
+  searchReceipt: async (reference: string) => request('/v1/device/transactions/' + encodeURIComponent(String(reference||'').trim().toUpperCase())),
+  validateToken: async (token: string) => {
+    const base = API_BASE_URL;
+    const res = await fetch(base.replace(/\/$/, '') + '/v1/device/token/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ token })
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.message || ('HTTP ' + res.status));
+    return j;
+  },
+  searchTransaction: async (id: string) => request('/v1/device/transactions/' + encodeURIComponent(String(id||'').trim().toUpperCase())),
   getPreferredBase: () => API_BASE_URL,
 };

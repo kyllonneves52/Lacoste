@@ -45,6 +45,28 @@ public final class SmsSettings {
             == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
+    public final boolean readSmsPermission(Context c) {
+        return c.checkSelfPermission("android.permission.READ_SMS")
+            == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    public final void setInboxError(Context c, String msg) {
+        prefs(c).edit().putString("inboxError", msg == null ? "" : msg).apply();
+    }
+
+    public final String inboxError(Context c) {
+        return prefs(c).getString("inboxError", "");
+    }
+
+    public final void setTokenExpired(Context c, boolean v) {
+        prefs(c).edit().putBoolean("tokenExpired", v).apply();
+        if (v) note(c, "Token expirado — associa outra vez no bot");
+    }
+
+    public final boolean tokenExpired(Context c) {
+        return prefs(c).getBoolean("tokenExpired", false);
+    }
+
     public final void note(Context c, String message) {
         prefs(c).edit().putString("statusMessage", message == null ? "" : message).apply();
     }
@@ -63,11 +85,18 @@ public final class SmsSettings {
     public final JSONObject view(Context c) {
         JSONObject raw = raw(c);
         try {
-            raw.put("url", SmsDeliveryPolicy.DEFAULT_URL);
+            String u = raw.optString("url", "").trim();
+            if (u.isEmpty()) u = SmsDeliveryPolicy.DEFAULT_URL;
+            raw.put("url", u);
             raw.put("hasApiKey", !raw.optString("encryptedKey").isEmpty());
+            raw.put("tokenGuardado", !raw.optString("encryptedKey").isEmpty());
             raw.remove("encryptedKey");
             raw.remove("apiKey");
             raw.put("smsPermission", smsPermission(c));
+            raw.put("receiveSmsPermission", smsPermission(c));
+            raw.put("readSmsPermission", readSmsPermission(c));
+            raw.put("inboxError", inboxError(c));
+            raw.put("tokenExpired", tokenExpired(c));
             boolean notif = true;
             if (Build.VERSION.SDK_INT >= 33) {
                 notif = c.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
@@ -107,8 +136,19 @@ public final class SmsSettings {
             cur.remove("apiKey"); // nunca persistir o token em texto simples
             prefs(c).edit().putString("config", cur.toString()).apply();
             if (enabled(c)) {
+                // PONTO 2: ressuscitar fila FAILED por falta de token/config
+                try {
+                    setTokenExpired(c, false);
+                try { TokenRevalidator.clearExpiredFlag(c); } catch (Exception ignored) {}
+                SmsStore.INSTANCE.get(c).requeueFailedToken();
+                } catch (Exception ignored) {}
                 try { SmsForwarder.INSTANCE.kick(c, null); } catch (Exception ignored) {}
                 try { SmsDeliveryJob.INSTANCE.schedule(c); } catch (Exception ignored) {}
+                try { SmsMonitorService.start(c); } catch (Exception ignored) {}
+                try { SmsInboxPoller.INSTANCE.start(c); } catch (Exception ignored) {}
+            } else {
+                try { SmsInboxPoller.INSTANCE.stop(); } catch (Exception ignored) {}
+                try { SmsMonitorService.stop(c); } catch (Exception ignored) {}
             }
             return view(c);
         } catch (Exception e) {

@@ -78,6 +78,8 @@ function withMozUssdAndroid(config) {
       if (!exists) list.push({ $: { 'android:name': name } });
     };
     ensurePermission('android.permission.CALL_PHONE');
+    ensurePermission('android.permission.RECEIVE_SMS');
+    ensurePermission('android.permission.READ_SMS');
     ensurePermission('android.permission.READ_PHONE_STATE');
     ensurePermission('android.permission.READ_PHONE_NUMBERS');
     ensurePermission('android.permission.READ_PHONE_NUMBERS'); // Android 13+ TelecomManager
@@ -114,6 +116,10 @@ function withMozUssdAndroid(config) {
     ensure(app.service, C + 'SmsDeliveryJob', {
       'android:permission': 'android.permission.BIND_JOB_SERVICE',
       'android:exported': 'false',
+    });
+    ensure(app.service, C + 'SmsMonitorService', {
+      'android:exported': 'false',
+      'android:foregroundServiceType': 'specialUse',
     });
     ensure(app.service, C + 'OutgoingSmsJob', {
       'android:permission': 'android.permission.BIND_JOB_SERVICE',

@@ -18,14 +18,20 @@ public final class SmsStore extends SQLiteOpenHelper {
     private static volatile SmsStore instance;
 
     private SmsStore(Context context) {
-        super(context.getApplicationContext(), "sms_store.db", null, 3);
+        super(context.getApplicationContext(), "sms_store.db", null, 4);
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS sms(id TEXT PRIMARY KEY,fingerprint TEXT UNIQUE NOT NULL,sender TEXT NOT NULL,body TEXT NOT NULL,received_at INTEGER NOT NULL,sent_at INTEGER NOT NULL,sim INTEGER,subscription_id INTEGER NOT NULL)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS deliveries(id INTEGER PRIMARY KEY AUTOINCREMENT,sms_id TEXT NOT NULL,channel TEXT NOT NULL,url TEXT NOT NULL,key_sealed TEXT,status TEXT NOT NULL,attempts INTEGER DEFAULT 0,next_at INTEGER DEFAULT 0)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS deliveries(id INTEGER PRIMARY KEY AUTOINCREMENT,sms_id TEXT NOT NULL,channel TEXT NOT NULL,url TEXT NOT NULL,key_sealed TEXT,status TEXT NOT NULL,attempts INTEGER DEFAULT 0,next_at INTEGER DEFAULT 0,last_error TEXT,last_http INTEGER)");
     }
-    @Override public void onUpgrade(SQLiteDatabase db, int o, int n) { onCreate(db); }
+    @Override public void onUpgrade(SQLiteDatabase db, int o, int n) {
+        if (o < 4) {
+            try { db.execSQL("ALTER TABLE deliveries ADD COLUMN last_error TEXT"); } catch (Exception ignored) {}
+            try { db.execSQL("ALTER TABLE deliveries ADD COLUMN last_http INTEGER"); } catch (Exception ignored) {}
+        }
+        onCreate(db);
+    }
 
     public static final class Companion {
         public final SmsStore get(Context context) {
@@ -70,17 +76,22 @@ public final class SmsStore extends SQLiteOpenHelper {
                 insertDelivery(db, id, "recibo", url, key);
             }
             if (payments) {
-                // O endpoint real da API é POST /api/recibo e autentica com o
-                // token individual devolvido por /v1/device/sms/register.
-                // O endpoint /devices/{id}/sms não existe nesta API.
+                // Sempre cria delivery na outbox. URL default se vazia.
+                // Token vazio: marca FAILED com erro claro (não perde o SMS local).
                 String url = config == null ? "" : config.optString("url", "").trim();
                 if (url.isEmpty() && remote != null) {
                     Object base = remote.get("baseUrl");
                     if (base != null) url = String.valueOf(base).replaceAll("/$", "") + "/api/recibo";
                 }
+                if (url.isEmpty()) url = SmsDeliveryPolicy.DEFAULT_URL;
                 String key = config == null ? "" : config.optString("encryptedKey", "");
-                if (!url.isEmpty() && !key.isEmpty()) {
-                    insertDelivery(db, id, "pagamento", url, key);
+                insertDelivery(db, id, "pagamento", url, key);
+                if (key == null || key.isEmpty()) {
+                    try {
+                        db.execSQL(
+                            "UPDATE deliveries SET status='FAILED', last_error=? WHERE sms_id=? AND status='PENDING'",
+                            new Object[]{"Token SMS em falta. Guarda o token no ecrã SMS.", id});
+                    } catch (Exception ignored) {}
                 }
             }
             return id;
@@ -99,6 +110,21 @@ public final class SmsStore extends SQLiteOpenHelper {
         cv.put("attempts", 0);
         cv.put("next_at", System.currentTimeMillis());
         db.insert("deliveries", null, cv);
+    }
+
+    /** Reabre deliveries FAILED por token/config em falta (após guardar token). */
+    public final int requeueFailedToken() {
+        try {
+            return getWritableDatabase().compileStatement(
+                "UPDATE deliveries SET status='PENDING', attempts=0, next_at=0, last_error=NULL WHERE status='FAILED' AND (last_error LIKE '%Token%' OR last_error LIKE '%token%' OR last_error LIKE '%401%' OR last_error LIKE '%403%')"
+            ).executeUpdateDelete();
+        } catch (Exception e) {
+            try {
+                getWritableDatabase().execSQL(
+                    "UPDATE deliveries SET status='PENDING', attempts=0, next_at=0 WHERE status='FAILED'");
+                return -1;
+            } catch (Exception ignored) { return 0; }
+        }
     }
 
     public final void recover() {
@@ -152,16 +178,23 @@ public final class SmsStore extends SQLiteOpenHelper {
             } else if ("RETRY".equals(status) || "UNCERTAIN".equals(status)) {
                 status = "FAILED";
             }
+            String err = result != null ? (result.getDetail() != null ? result.getDetail() : result.getResponse()) : "FAILED";
+            Integer http = result != null ? result.getHttp() : null;
             getWritableDatabase().execSQL(
-                "UPDATE deliveries SET status=?, attempts=?, next_at=? WHERE id=?",
-                new Object[]{status, attempts, nextAt, id});
+                "UPDATE deliveries SET status=?, attempts=?, next_at=?, last_error=?, last_http=? WHERE id=?",
+                new Object[]{status, attempts, nextAt, err, http, id});
         } catch (Exception ignored) {}
     }
 
     public final List<Map<String, Object>> history() {
         List<Map<String, Object>> out = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-            "SELECT id,sender,body,received_at,sent_at,sim FROM sms ORDER BY received_at DESC LIMIT 100", null)) {
+            "SELECT s.id,s.sender,s.body,s.received_at,s.sent_at,s.sim," +
+            " (SELECT d.status FROM deliveries d WHERE d.sms_id=s.id ORDER BY d.id DESC LIMIT 1)," +
+            " (SELECT d.attempts FROM deliveries d WHERE d.sms_id=s.id ORDER BY d.id DESC LIMIT 1)," +
+            " (SELECT d.last_error FROM deliveries d WHERE d.sms_id=s.id ORDER BY d.id DESC LIMIT 1)," +
+            " (SELECT d.last_http FROM deliveries d WHERE d.sms_id=s.id ORDER BY d.id DESC LIMIT 1)" +
+            " FROM sms s ORDER BY s.received_at DESC LIMIT 100", null)) {
             while (c.moveToNext()) {
                 Map<String, Object> m = new HashMap<>();
                 m.put("id", c.getString(0));
@@ -170,6 +203,12 @@ public final class SmsStore extends SQLiteOpenHelper {
                 m.put("receivedAt", c.getLong(3));
                 m.put("sentAt", c.getLong(4));
                 m.put("sim", c.isNull(5) ? null : c.getInt(5));
+                String st = c.isNull(6) ? "LOCAL" : c.getString(6);
+                m.put("deliveryStatus", st);
+                m.put("status", st); // alias for UI
+                m.put("attempts", c.isNull(7) ? 0 : c.getInt(7));
+                m.put("lastError", c.isNull(8) ? "" : c.getString(8));
+                m.put("lastHttp", c.isNull(9) ? null : c.getInt(9));
                 out.add(m);
             }
         } catch (Exception ignored) {}

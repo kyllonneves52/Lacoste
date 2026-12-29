@@ -18,6 +18,7 @@ public final class IncomingSmsReceiver extends BroadcastReceiver {
         if (intent == null || !Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) return;
         final Context app = context.getApplicationContext();
         if (!SmsSettings.INSTANCE.enabled(app) || !SmsSettings.INSTANCE.smsPermission(app)) return;
+        try { SmsInboxPoller.INSTANCE.start(app); } catch (Exception ignored) {}
         SmsMessage[] parts = Telephony.Sms.Intents.getMessagesFromIntent(intent);
         if (parts == null || parts.length == 0) return;
         String sender = parts[0].getOriginatingAddress();

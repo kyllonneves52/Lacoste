@@ -15,6 +15,11 @@ public final class PollingService {
     private PollingService() {}
 
     public static synchronized void iniciar(final Context context) {
+        if (!Prefs.hasCapability(context, "transfer")) {
+            parar();
+            AppLog.add(context.getApplicationContext(), "Polling", "Polling de pedidos NÃO iniciado — sem capability transfer");
+            return;
+        }
         if (running) return;
         running = true;
         final Context app = context.getApplicationContext();

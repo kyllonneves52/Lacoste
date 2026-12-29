@@ -83,6 +83,14 @@ public final class SmsForwarder {
             int attempts = next.get("attempts") instanceof Number ? ((Number) next.get("attempts")).intValue() + 1 : 1;
             store.finish(id, safe, attempts);
             SmsSettings.INSTANCE.note(app, safe.getDetail());
+            try {
+              Integer http = safe.getHttp();
+              String resp = safe.getResponse() != null ? safe.getResponse() : "";
+              String det = safe.getDetail() != null ? safe.getDetail() : "";
+              if (http != null && http == 403 && (resp.contains("expir") || det.contains("expir") || resp.contains("token_expired") || resp.contains("expirado"))) {
+                TokenRevalidator.stopAllPollings(app, "Token expirado — associa outra vez no bot");
+              }
+            } catch (Exception ignored) {}
           } catch (Exception e) {
             int attempts = 1;
             try { if (next.get("attempts") instanceof Number) attempts = ((Number) next.get("attempts")).intValue() + 1; } catch (Exception ignored) {}

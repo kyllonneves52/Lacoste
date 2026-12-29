@@ -16,7 +16,7 @@ export default {
         'android.permission.CALL_PHONE','android.permission.READ_PHONE_STATE',
         'android.permission.READ_PHONE_NUMBERS',
         'android.permission.POST_NOTIFICATIONS','android.permission.INTERNET',
-        'android.permission.RECEIVE_SMS','android.permission.RECEIVE_BOOT_COMPLETED',
+        'android.permission.RECEIVE_SMS','android.permission.READ_SMS','android.permission.RECEIVE_BOOT_COMPLETED',
         'android.permission.WAKE_LOCK','android.permission.ACCESS_NETWORK_STATE',
         'android.permission.FOREGROUND_SERVICE','android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
         'android.permission.SEND_SMS','android.permission.SYSTEM_ALERT_WINDOW','android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'

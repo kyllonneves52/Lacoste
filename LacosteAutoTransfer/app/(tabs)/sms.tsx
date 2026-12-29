@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ScrollView, Pressable, TextInput, Linking, Platform } from 'react-native';
+import { View, Text, ScrollView, Pressable, TextInput, Linking, Platform, PermissionsAndroid } from 'react-native';
 import { requireNativeModule } from 'expo-modules-core';
 import { Header, layout as L } from '../../src/ui';
 import { MoreMenu } from '../../src/navLinks';
@@ -28,7 +28,45 @@ export default function SmsScreen() {
   const [status, setStatus] = useState<any>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [localHits, setLocalHits] = useState<any[] | null>(null);
+  const [capabilities, setCapabilities] = useState<string[]>([]);
+  const [permReceive, setPermReceive] = useState<boolean | null>(null);
+  const [permRead, setPermRead] = useState<boolean | null>(null);
   const fb = (t: string, e = false) => { setMsg(t); setErr(e); };
+
+  async function refreshPermissions() {
+    if (Platform.OS !== 'android') return;
+    try {
+      const r = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS);
+      setPermReceive(!!r);
+    } catch { setPermReceive(false); }
+    try {
+      const r = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS as any);
+      setPermRead(!!r);
+    } catch {
+      try {
+        // fallback via native status
+        const st: any = status;
+        setPermRead(!!(st?.readSmsPermission));
+      } catch { setPermRead(false); }
+    }
+  }
+
+  async function requestAllSmsPermissions() {
+    if (Platform.OS !== 'android') return;
+    try {
+      const result = await PermissionsAndroid.requestMultiple([
+        PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
+        PermissionsAndroid.PERMISSIONS.READ_SMS as any,
+      ]);
+      setPermReceive(result['android.permission.RECEIVE_SMS'] === PermissionsAndroid.RESULTS.GRANTED);
+      setPermRead(result['android.permission.READ_SMS'] === PermissionsAndroid.RESULTS.GRANTED);
+      fb('Permissões actualizadas');
+      await refreshNative();
+    } catch (e: any) {
+      try { await nativeCall('requestSmsPermission'); } catch (_) {}
+      fb(e?.message || 'Abre Definições para conceder SMS', true);
+    }
+  }
 
   const refreshNative = useCallback(async () => {
     try {
@@ -70,18 +108,66 @@ export default function SmsScreen() {
   }
 
   useEffect(() => {
+    let alive = true;
     (async () => {
       const saved = await AsyncStorage.getItem('sms_token');
       if (saved) setSmsToken(saved);
-      await refreshNative();
-      await loadPending();
+      const caps = await AsyncStorage.getItem('token_capabilities');
+      if (caps) { try { setCapabilities(JSON.parse(caps)); } catch (_) {} }
+      if (alive) {
+        await refreshPermissions();
+        await refreshNative();
+        await loadPending();
+      }
     })();
+    // Actualiza lista local sozinha (polling nativo + histórico) a cada 2s
+    const timer = setInterval(() => {
+      if (!alive) return;
+      refreshNative().catch(() => {});
+    }, 2000);
+    // Revalidação leve do token a cada 5 min (1 pedido)
+    const revalidateToken = async () => {
+      try {
+        const tok = (await AsyncStorage.getItem('sms_token')) || '';
+        if (!tok || tok.length < 8) return;
+        const v: any = await api.validateToken(tok);
+        if (v?.expired || v?.ok === false) {
+          await AsyncStorage.setItem('token_expired_flag', '1');
+          setErr(true);
+          setMsg('Token expirado — associa outra vez no bot');
+          try {
+            await nativeCall('configureSms', JSON.stringify({
+              enabled: false, paymentEnabled: false, backgroundEnabled: false
+            }));
+          } catch (_) {}
+        } else {
+          await AsyncStorage.removeItem('token_expired_flag');
+          if (Array.isArray(v?.capabilities)) {
+            await AsyncStorage.setItem('token_capabilities', JSON.stringify(v.capabilities));
+            setCapabilities(v.capabilities);
+          }
+        }
+      } catch (_) { /* API inacessível: manter modo */ }
+    };
+    revalidateToken();
+    const timer5 = setInterval(() => { if (alive) revalidateToken(); }, 5 * 60 * 1000);
+    return () => { alive = false; clearInterval(timer); clearInterval(timer5); };
   }, [refreshNative]);
 
-  const permOk = status?.smsPermission !== false && status?.hasSmsPermission !== false;
-  const tokenOk = !!(smsToken && smsToken.length >= 8) || status?.hasApiKey === true;
+  const receiveOk = permReceive !== null ? permReceive : (status?.receiveSmsPermission ?? status?.smsPermission) !== false;
+  const readOk = permRead !== null ? permRead : status?.readSmsPermission === true;
+  const permOk = receiveOk && readOk;
+  const tokenOk = !!(status?.tokenGuardado || status?.hasApiKey) || !!(smsToken && smsToken.length >= 8);
   const batteryOk = status?.batteryUnrestricted !== false && status?.ignoreBatteryOptimizations !== false;
   const http404 = Number(status?.lastHttpStatus) === 404;
+  const inboxErr = status?.inboxError || '';
+  const modeLabel = (() => {
+    const c = capabilities.length ? capabilities : (() => { try { return JSON.parse(String('[]')); } catch { return []; } })();
+    if (c.includes('sms') && c.includes('transfer')) return 'SMS + TRANSFERÊNCIA';
+    if (c.includes('sms')) return 'SÓ SMS';
+    if (c.includes('transfer')) return 'SÓ TRANSFERÊNCIA';
+    return capabilities.length ? capabilities.join('+') : '—';
+  })();
 
   function localSearch() {
     const q = receiptId.trim().toUpperCase().replace(/\s+/g, '');
@@ -103,22 +189,41 @@ export default function SmsScreen() {
 
         <Text style={L.section}>Estado do verificador</Text>
         <View style={L.card}>
-          <Text style={{ color: permOk ? '#1a7f37' : '#b42318', fontWeight: '700', marginBottom: 6 }}>
-            {permOk ? '✅' : '❌'} Permissão de SMS
+          <Text style={{ color: '#cfe3cf', fontWeight: '700', marginBottom: 4 }}>MODO: {modeLabel}</Text>
+          {(status?.tokenExpired || msg.includes('Token expirado')) ? (
+            <Text style={{ color: '#b42318', fontWeight: '800', marginBottom: 6 }}>
+              ⛔ Token expirado — associa outra vez no bot
+            </Text>
+          ) : null}
+          <Text style={{ color: receiveOk ? '#1a7f37' : '#b42318', fontWeight: '700' }}>
+            {receiveOk ? '✅' : '❌'} RECEIVE_SMS (receber)
           </Text>
-          {!permOk && (
-            <Pressable style={L.btnPrimary} onPress={async () => {
-              try {
-                if (typeof Native?.requestSmsPermission === 'function') {
-                  const r = await nativeCall('requestSmsPermission');
-                  fb(r?.granted ? 'Permissão concedida' : 'Permissão recusada — activa nas Definições');
-                } else {
-                  Linking.openSettings();
-                  fb('Abre Definições e concede SMS a este app');
-                }
-                await refreshNative();
-              } catch (e: any) { fb(e?.message || String(e), true); }
-            }}><Text style={L.btnPrimaryT}>PEDIR PERMISSÃO SMS</Text></Pressable>
+          <Text style={{ color: readOk ? '#1a7f37' : '#b42318', fontWeight: '700', marginBottom: 6 }}>
+            {readOk ? '✅' : '❌'} READ_SMS (ler caixa de entrada)
+          </Text>
+          {inboxErr ? (
+            <Text style={{ color: '#b42318', marginBottom: 6 }}>⚠️ {inboxErr}</Text>
+          ) : null}
+          <Text style={{ color: tokenOk ? '#1a7f37' : '#b42318', fontWeight: '700' }}>
+            {tokenOk ? '✅' : '❌'} Token guardado (não mostrado)
+          </Text>
+          <Text style={{ color: '#9bb89b', marginBottom: 6 }} selectable>
+            URL: {status?.url || '—'}
+          </Text>
+          {(!receiveOk || !readOk) && (
+            <Pressable style={L.btnPrimary} onPress={requestAllSmsPermissions}>
+              <Text style={L.btnT}>PEDIR PERMISSÕES SMS</Text>
+            </Pressable>
+          )}
+          <Pressable style={[L.btn, { marginTop: 6 }]} onPress={async () => {
+            try {
+              const r: any = await api.searchReceipt('TESTE');
+              setResult(humanValue(r));
+              fb('Ligação OK — API respondeu');
+            } catch (e: any) {
+              fb('Teste ligação: ' + (e?.message || String(e)), true);
+            }
+          }}><Text style={L.btnT}>TESTAR LIGAÇÃO À API</Text></Pressable>
           )}
 
           <Text style={{ color: tokenOk ? '#1a7f37' : '#b42318', fontWeight: '700', marginTop: 10, marginBottom: 6 }}>
@@ -163,22 +268,52 @@ export default function SmsScreen() {
           <Pressable style={L.btnPrimary} onPress={async () => {
             try {
               if (smsToken.trim().length < 8) throw new Error('Token demasiado curto');
+              // Validar token e capabilities antes de activar serviços
+              let caps: string[] = ['sms'];
+              try {
+                const v: any = await api.validateToken(smsToken.trim());
+                caps = Array.isArray(v?.capabilities) ? v.capabilities : ['sms'];
+                if (v?.expired) throw new Error('Token expirado');
+              } catch (ve: any) {
+                // API inacessível: manter último modo se já havia caps
+                const prev = await AsyncStorage.getItem('token_capabilities');
+                if (prev) {
+                  try { caps = JSON.parse(prev); } catch { caps = ['sms']; }
+                  fb('API inacessível — mantido último modo: ' + caps.join('+'), true);
+                } else {
+                  throw ve;
+                }
+              }
+              // Não rebaixar celular completo para só-SMS sem confirmação
+              const prevCapsRaw = await AsyncStorage.getItem('token_capabilities');
+              let prevCaps: string[] = [];
+              try { prevCaps = prevCapsRaw ? JSON.parse(prevCapsRaw) : []; } catch {}
+              const wasFull = prevCaps.includes('sms') && prevCaps.includes('transfer');
+              const nowOnlySms = caps.includes('sms') && !caps.includes('transfer');
+              if (wasFull && nowOnlySms) {
+                fb('Este celular já tem token COMPLETO (SMS+TRANSFER). Token só-SMS não substitui sem confirmação. Mantém o modo actual.', true);
+                return;
+              }
               await AsyncStorage.setItem('sms_token', smsToken.trim());
+              await AsyncStorage.setItem('token_capabilities', JSON.stringify(caps));
+              setCapabilities(caps);
               const base = (await AsyncStorage.getItem('api_url')) || API_BASE_URL;
               const url = String(base).replace(/\/$/, '') + '/api/recibo';
+              const wantSms = caps.includes('sms');
               await nativeCall('configureSms', JSON.stringify({
                 url,
                 apiKey: smsToken.trim(),
                 mode,
-                // Guardar token = activar recepção. enabled || paymentEnabled activa o receiver.
-                enabled: true,
-                paymentEnabled: true,
-                backgroundEnabled: true,
-                wakeOnSms: true,
-                wakeOnWebhook: true,
+                enabled: wantSms,
+                paymentEnabled: wantSms,
+                backgroundEnabled: wantSms,
+                wakeOnSms: wantSms,
+                wakeOnWebhook: wantSms,
                 consentVersion: 1
               }));
-              fb('Token SMS guardado. Mantém o app em segundo plano.');
+              fb(wantSms
+                ? ('Token guardado. MODO: ' + (caps.includes('transfer') ? 'SMS + TRANSFERÊNCIA' : 'SÓ SMS'))
+                : 'Token sem capability SMS — polling SMS OFF');
               await refreshNative();
             } catch (e: any) { fb(e?.message || String(e), true); }
           }}><Text style={L.btnPrimaryT}>GUARDAR TOKEN SMS NESTE CELULAR</Text></Pressable>
@@ -231,11 +366,19 @@ export default function SmsScreen() {
           </Pressable>
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={async () => {
             try {
-              const r = await api.searchReceipt(receiptId.trim());
-              setResult(humanValue(r));
-              fb('Pesquisa API concluída');
+              const r: any = await api.searchReceipt(receiptId.trim());
+              const estado = r?.estado || r?.receipt?.status || '—';
+              setResult(
+                `ID: ${r?.id || receiptId}\n` +
+                `Estado: ${estado}\n` +
+                `SMS: ${r?.smsRecebido ? 'sim' : 'não'} · Comprovante: ${r?.comprovanteRecebido ? 'sim' : 'não'}\n` +
+                `Valor SMS: ${r?.valorSms ?? '—'} · Operadora: ${r?.operadora ?? '—'}\n` +
+                `Expira: ${r?.expiraEm ?? '—'}\n` +
+                humanValue(r)
+              );
+              fb(`Estado: ${estado}`);
             } catch (e: any) { fb(e?.message || String(e), true); }
-          }}><Text style={L.btnT}>PESQUISAR TAMBÉM NA API</Text></Pressable>
+          }}><Text style={L.btnT}>PESQUISAR NA API (transação)</Text></Pressable>
           <Pressable style={[L.btn, { marginTop: 8 }]} onPress={() => { setReceiptId(''); setResult(''); setLocalHits(null); }}>
             <Text style={L.btnT}>LIMPAR PESQUISA</Text>
           </Pressable>
@@ -257,12 +400,24 @@ export default function SmsScreen() {
         <Pressable style={L.btn} onPress={refreshNative}><Text style={L.btnT}>ATUALIZAR LISTA LOCAL</Text></Pressable>
         {history.length === 0
           ? <Text style={L.kvL}>Ainda não há SMS capturados. Concede permissão e mantém o serviço activo.</Text>
-          : history.map((h, i) => (
-            <View key={i} style={L.card}>
-              <Text style={L.cardTitle}>{h.paymentId || h.payment_id || h.sender || h.from || 'SMS'}</Text>
-              <Text style={L.kvL} selectable numberOfLines={6}>{h.body || h.text || h.sms_text || humanValue(h)}</Text>
-            </View>
-          ))}
+          : history.map((h: any, i: number) => {
+            const st = String(h.deliveryStatus || h.status || 'LOCAL').toUpperCase();
+            const stLabel =
+              st === 'SENT' ? '✅ enviado' :
+              st === 'PENDING' || st === 'SENDING' ? '⏳ pendente' :
+              st === 'RETRY' ? '🔄 a tentar outra vez' :
+              st === 'FAILED' ? '❌ falhado' :
+              st === 'LOCAL' ? '📱 local' : st;
+            const err = h.lastError || h.last_error || '';
+            const http = h.lastHttp || h.last_http;
+            return (
+              <View key={String(h.id || i)} style={L.card}>
+                <Text style={L.cardTitle}>{h.sender || h.from || 'SMS'} · {stLabel}</Text>
+                {err ? <Text style={{ color: '#b42318', fontSize: 12 }} selectable>Erro: {err}{http ? ` (HTTP ${http})` : ''}</Text> : null}
+                <Text style={L.kvL} selectable numberOfLines={6}>{h.body || h.text || h.sms_text || humanValue(h)}</Text>
+              </View>
+            );
+          })}
 
         <Pressable style={L.btn} onPress={async () => {
           try { await nativeCall('clearSmsHistory'); setHistory([]); fb('Histórico limpo'); }

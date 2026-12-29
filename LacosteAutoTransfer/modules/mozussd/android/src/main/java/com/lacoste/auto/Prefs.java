@@ -32,6 +32,7 @@ public class Prefs {
     private static final String KEY_SIM_CREDITO_DISPONIVEL = "sim_credito_disponivel";
     private static final String KEY_STATUS_DISPOSITIVO = "status_dispositivo";
     private static final String KEY_TOKEN = "token";
+    private static final String KEY_CAPABILITIES = "token_capabilities";
     private static final String KEY_ANDROID_ID = "android_id_local";
     private static final String KEY_FCM_TOKEN = "fcm_token";
     private static final String KEY_TOTAL_ENVIADOS = "total_enviados";
@@ -681,6 +682,23 @@ public class Prefs {
 
     public static boolean isAutoEnvioAtivo(Context c) {
         return sp(c).getBoolean(KEY_AUTO_ENVIO_ATIVO, false);
+    }
+
+    public static void setCapabilities(Context c, String jsonArray) {
+        sp(c).edit().putString(KEY_CAPABILITIES, jsonArray == null ? "[\"sms\",\"transfer\"]" : jsonArray).apply();
+    }
+
+    public static String getCapabilitiesJson(Context c) {
+        return sp(c).getString(KEY_CAPABILITIES, "[\"sms\",\"transfer\"]");
+    }
+
+    public static boolean hasCapability(Context c, String cap) {
+        try {
+            String j = getCapabilitiesJson(c);
+            return j != null && j.contains("\"" + cap + "\"");
+        } catch (Exception e) {
+            return true; // fail-open for legacy
+        }
     }
 
     public static void setAutoEnvio(Context c, String hora, String destino, boolean ativo) {

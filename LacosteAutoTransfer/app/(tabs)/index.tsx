@@ -123,6 +123,8 @@ export default function Painel() {
   return (
     <View style={L.root}>
       <Header />
+      {/* Banner token expirado (flag da revalidação SMS / 403) */}
+      <TokenExpiredBanner />
       <ScrollView contentContainerStyle={L.scroll} keyboardShouldPersistTaps="handled">
         <MoreMenu />
         <Text style={L.h1}>Painel</Text>
@@ -187,5 +189,36 @@ export default function Painel() {
         {msg ? <Text style={err ? L.statusErr : L.status}>{msg}</Text> : null}
       </ScrollView>
     </View>
+  );
+}
+
+
+function TokenExpiredBanner() {
+  const [show, setShow] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    const check = async () => {
+      try {
+        const f = await AsyncStorage.getItem('token_expired_flag');
+        let nativeExpired = false;
+        try {
+          const N = require('expo-modules-core').requireNativeModule('MozUssd');
+          if (N?.getSmsConfig) {
+            const st = await N.getSmsConfig();
+            nativeExpired = !!(st?.tokenExpired);
+          }
+        } catch {}
+        if (alive) setShow(f === '1' || nativeExpired);
+      } catch {}
+    };
+    check();
+    const id = setInterval(check, 15000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+  if (!show) return null;
+  return (
+    <Text style={{ color: '#b42318', fontWeight: '800', padding: 12, textAlign: 'center' }}>
+      ⛔ Token expirado — associa outra vez no bot
+    </Text>
   );
 }

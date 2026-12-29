@@ -69,6 +69,10 @@ public final class MozUssdFacade {
       Object settings = instance("SmsSettings");
       Boolean enabled = (Boolean) call(settings, "enabled", new Class<?>[]{Context.class}, c);
       if (Boolean.TRUE.equals(enabled)) {
+        try { Class<?> svc = Class.forName("expo.modules.mozussd.SmsMonitorService"); svc.getMethod("start", Context.class).invoke(null, c); } catch (Throwable ignored) {
+          try { Object poller = instance("SmsInboxPoller"); call(poller, "start", new Class<?>[]{Context.class}, c); } catch (Throwable ignored2) {}
+        }
+        try { Class.forName("expo.modules.mozussd.TokenRevalidator").getField("INSTANCE").get(null).getClass().getMethod("start", Context.class).invoke(Class.forName("expo.modules.mozussd.TokenRevalidator").getField("INSTANCE").get(null), c); } catch (Throwable ignored) {}
         Object fwd = instance("SmsForwarder");
         try { call(fwd, "kick", new Class<?>[]{Context.class, Runnable.class}, c, null); }
         catch (Throwable t) { call(fwd, "kick", new Class<?>[]{Context.class}, c); }

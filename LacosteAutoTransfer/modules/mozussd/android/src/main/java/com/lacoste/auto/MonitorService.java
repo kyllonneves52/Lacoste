@@ -52,6 +52,7 @@ public class MonitorService extends Service {
                 AppLog.add(ctx, TAG,
                         "Licença expirada/inválida. MonitorService será parado.");
                 handler.removeCallbacks(heartbeatRunnable);
+                try { expo.modules.mozussd.TokenRevalidator.stopAllPollings(ctx, "Licença/token inválido — associa outra vez no bot"); } catch (Exception ignored) {}
                 stopSelf();
                 return;
             }
@@ -106,7 +107,14 @@ public class MonitorService extends Service {
 
         handler.post(heartbeatRunnable);
         handler.post(licenseRunnable);
-        PollingService.iniciar(getApplicationContext());
+        try { expo.modules.mozussd.TokenRevalidator.INSTANCE.start(getApplicationContext()); } catch (Exception ignored) {}
+        // Só puxa pedidos de MB se o token tiver capability "transfer"
+        if (Prefs.hasCapability(getApplicationContext(), "transfer")) {
+            PollingService.iniciar(getApplicationContext());
+        } else {
+            AppLog.add(getApplicationContext(), TAG, "Polling de pedidos OFF — token sem capability transfer");
+            PollingService.parar();
+        }
 
         try {
             TtsHelper.iniciar(
@@ -140,7 +148,9 @@ public class MonitorService extends Service {
                 || ACTION_WAKE.equals(intent.getAction())
                 || Intent.ACTION_RUN.equals(intent.getAction());
         if (wake && !processandoPedido) {
-            if (!ApiClient.identidadeLocalValida(ctx)) {
+            if (!Prefs.hasCapability(ctx, "transfer")) {
+                AppLog.add(ctx, TAG, "WAKE ignorado: sem capability transfer (modo só SMS)");
+            } else if (!ApiClient.identidadeLocalValida(ctx)) {
                 AppLog.add(ctx, TAG, "WAKE ignorado: identidade local inválida");
             } else if (!LicenseManager.estaAtivado(ctx)) {
                 AppLog.add(ctx, TAG, "WAKE ignorado: LicenseManager não activado (falta token/baseUrl)");

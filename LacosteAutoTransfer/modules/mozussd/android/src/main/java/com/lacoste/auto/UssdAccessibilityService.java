@@ -228,7 +228,7 @@ public class UssdAccessibilityService extends AccessibilityService {
         lastEventMs = agora;
 
         // Reagir rápido à mudança de ecrã USSD (stock/MB/saldo)
-        long delayEv = (stockMode || estado == Estado.SUBMENU || estado == Estado.EXECUTANDO) ? 60L : 120L;
+        long delayEv = (stockMode || estado == Estado.SUBMENU || estado == Estado.RESULTADO) ? 60L : 120L;
         handler.postDelayed(
                 new Runnable() {
                     @Override

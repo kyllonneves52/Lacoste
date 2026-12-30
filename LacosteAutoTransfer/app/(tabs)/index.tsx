@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, Platform, PermissionsAndroid, Linking, ToastAndroid } from 'react-native';
 import { useRouter } from 'expo-router';
 import { requireNativeModule } from 'expo-modules-core';
 import * as Application from 'expo-application';
@@ -28,8 +28,126 @@ export default function Painel() {
   const [dest, setDest] = useState('');
   const [autoSend, setAutoSend] = useState(false);
   const [novidades, setNovidades] = useState<{ id: string; message: string }[]>([]);
+  const [permAcc, setPermAcc] = useState(false);
+  const [permPhone, setPermPhone] = useState(false);
+  const [permSms, setPermSms] = useState(false);
+  const [permBat, setPermBat] = useState(false);
 
-  function fb(t: string, isErr = false) { setMsg(t); setErr(isErr); }
+  function fb(t: string, isErr = false) {
+    setMsg(t); setErr(isErr);
+    try {
+      if (Platform.OS === 'android' && ToastAndroid) ToastAndroid.show(String(t || ''), ToastAndroid.SHORT);
+    } catch {}
+  }
+
+  async function refreshPerms() {
+    try {
+      if (Native?.getPermissionStatus) {
+        const st = await Native.getPermissionStatus();
+        setPermAcc(!!(st?.accessibility));
+        setPermPhone(!!(st?.phone || st?.callPermission));
+        setPermSms(!!(st?.sms));
+        setPermBat(!!(st?.batteryExempt));
+        return;
+      }
+    } catch {}
+    try {
+      if (Platform.OS === 'android') {
+        setPermPhone(await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CALL_PHONE));
+        setPermSms(
+          (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECEIVE_SMS)) &&
+          (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS))
+        );
+      }
+    } catch {}
+  }
+
+  async function ativarAcessibilidade() {
+    try {
+      if (Native?.openAccessibilitySettings) {
+        await Native.openAccessibilitySettings();
+        fb('Abre o serviço Lacoste / USSD nas Acessibilidades e activa-o');
+      } else {
+        await Linking.sendIntent?.('android.settings.ACCESSIBILITY_SETTINGS')?.catch?.(() => Linking.openSettings());
+        fb('Abre Acessibilidades e activa o Lacoste Auto');
+      }
+      setTimeout(refreshPerms, 1500);
+    } catch (e: any) {
+      try { await Linking.openSettings(); } catch {}
+      fb('Não abriu acessibilidade: ' + (e?.message || e), true);
+    }
+  }
+
+  async function ativarUssd() {
+    try {
+      if (Platform.OS !== 'android') { fb('Só Android', true); return; }
+      const r = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.CALL_PHONE,
+        {
+          title: 'Permissão USSD / Telefone',
+          message: 'O Lacoste Auto precisa de fazer chamadas USSD (*148#, *150#…) para enviar MB e saldo.',
+          buttonPositive: 'Permitir',
+          buttonNegative: 'Negar',
+        }
+      );
+      // READ_PHONE_STATE ajuda a listar SIMs
+      try {
+        await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_PHONE_STATE);
+      } catch {}
+      const ok = r === PermissionsAndroid.RESULTS.GRANTED;
+      setPermPhone(ok);
+      if (ok) fb('USSD / Telefone activado');
+      else {
+        // fallback: ecrã de permissões da app
+        try { if (Native?.requestPhonePermission) await Native.requestPhonePermission(); } catch {}
+        fb('Permissão de telefone negada — activa nas definições da app', true);
+      }
+      setTimeout(refreshPerms, 800);
+    } catch (e: any) {
+      fb('Erro USSD: ' + (e?.message || e), true);
+    }
+  }
+
+  async function ativarSms() {
+    try {
+      if (Platform.OS !== 'android') { fb('Só Android', true); return; }
+      const r = await PermissionsAndroid.requestMultiple([
+        PermissionsAndroid.PERMISSIONS.RECEIVE_SMS,
+        PermissionsAndroid.PERMISSIONS.READ_SMS,
+      ]);
+      const ok =
+        r['android.permission.RECEIVE_SMS'] === PermissionsAndroid.RESULTS.GRANTED &&
+        r['android.permission.READ_SMS'] === PermissionsAndroid.RESULTS.GRANTED;
+      setPermSms(ok);
+      if (ok) fb('Permissões SMS activadas');
+      else {
+        try { if (Native?.requestSmsPermissions) await Native.requestSmsPermissions(); } catch {}
+        fb('SMS incompleto — activa RECEIVE_SMS e READ_SMS', true);
+      }
+      setTimeout(refreshPerms, 800);
+    } catch (e: any) {
+      fb('Erro SMS: ' + (e?.message || e), true);
+    }
+  }
+
+  async function desativarRestricoesBateria() {
+    try {
+      if (Native?.openBatteryOptimizationSettings) {
+        await Native.openBatteryOptimizationSettings();
+        fb('Confirma “Permitir” / sem restrições de bateria para o Lacoste');
+      } else if (Native?.requestBatteryUnrestricted) {
+        await Native.requestBatteryUnrestricted();
+        fb('Abre definições de bateria');
+      } else {
+        await Linking.openSettings();
+        fb('Em Bateria, põe Lacoste sem restrições', true);
+      }
+      setTimeout(refreshPerms, 1500);
+    } catch (e: any) {
+      try { await Linking.openSettings(); } catch {}
+      fb('Erro bateria: ' + (e?.message || e), true);
+    }
+  }
 
   function atualizarContagem(expira: string) {
     const dt = new Date(expira);
@@ -184,6 +302,44 @@ export default function Painel() {
             <Text key={n.id} style={{ color: '#ddd', marginBottom: 6, fontSize: 13 }}>{n.message}</Text>
           ))}
           <Pressable style={L.btn} onPress={() => router.push('/(tabs)/notificacoes')}><Text style={L.btnT}>Ver novidades</Text></Pressable>
+        </View>
+
+        <Text style={L.section}>Permissões do aparelho</Text>
+        <View style={L.card}>
+          <Text style={{ color: '#9bb89b', fontSize: 12, marginBottom: 10 }}>
+            Activa tudo para o app trabalhar em segundo plano (USSD, SMS e bateria).
+          </Text>
+          <Text style={{ color: permAcc ? '#1a7f37' : '#b42318', marginBottom: 4, fontWeight: '700' }}>
+            {permAcc ? '✅' : '❌'} Acessibilidade
+          </Text>
+          <Pressable style={[L.btnPrimary, { marginBottom: 10 }]} onPress={ativarAcessibilidade}>
+            <Text style={L.btnPrimaryT}>ATIVAR ACESSIBILIDADE</Text>
+          </Pressable>
+
+          <Text style={{ color: permPhone ? '#1a7f37' : '#b42318', marginBottom: 4, fontWeight: '700' }}>
+            {permPhone ? '✅' : '❌'} USSD / Telefone
+          </Text>
+          <Pressable style={[L.btnPrimary, { marginBottom: 10 }]} onPress={ativarUssd}>
+            <Text style={L.btnPrimaryT}>ATIVAR USSD</Text>
+          </Pressable>
+
+          <Text style={{ color: permSms ? '#1a7f37' : '#b42318', marginBottom: 4, fontWeight: '700' }}>
+            {permSms ? '✅' : '❌'} SMS (receber + ler)
+          </Text>
+          <Pressable style={[L.btnPrimary, { marginBottom: 10 }]} onPress={ativarSms}>
+            <Text style={L.btnPrimaryT}>ATIVAR SMS</Text>
+          </Pressable>
+
+          <Text style={{ color: permBat ? '#1a7f37' : '#b42318', marginBottom: 4, fontWeight: '700' }}>
+            {permBat ? '✅' : '❌'} Bateria sem restrições
+          </Text>
+          <Pressable style={[L.btnPrimary, { marginBottom: 6 }]} onPress={desativarRestricoesBateria}>
+            <Text style={L.btnPrimaryT}>DESATIVAR RESTRIÇÕES DE BATERIA</Text>
+          </Pressable>
+
+          <Pressable style={[L.btn, { marginTop: 4 }]} onPress={refreshPerms}>
+            <Text style={L.btnT}>ATUALIZAR ESTADO</Text>
+          </Pressable>
         </View>
 
         {msg ? <Text style={err ? L.statusErr : L.status}>{msg}</Text> : null}

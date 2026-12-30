@@ -167,6 +167,11 @@ class MozUssdModule : Module() {
       true
     }
 
+    AsyncFunction("requestBatteryUnrestricted") {
+      MozUssdFacade.openBatteryOptimizationSettings(app())
+      true
+    }
+
     AsyncFunction("openBackgroundSettings") {
       MozUssdFacade.openBackgroundSettings(app())
       true
@@ -222,6 +227,11 @@ class MozUssdModule : Module() {
     }
 
     AsyncFunction("requestSmsPermissions") {
+      MozUssdFacade.openAppSettings(app())
+      true
+    }
+
+    AsyncFunction("requestSmsPermission") {
       MozUssdFacade.openAppSettings(app())
       true
     }

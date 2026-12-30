@@ -986,8 +986,24 @@ legacy.post('/grupo/dispositivo/associar',async(req,res)=>{
         return res.status(409).json({ok:false,message:'Este Android ID não tem dias ativos. Usa .associardispositivo ANDROID_ID DIAS para dar dias e token.'});
       }
       const deviceId=String(d.rows[0].id);
+      // group_devices NÃO tem coluna sim (schema: group_id, device_id, updated_at).
+      // Preferência SIM fica em group_configs.config.simPreference.
+      const simSlot = Number(d.rows[0].slot)||1;
+      const simPref = [1,2].includes(simSlot) ? simSlot : 1;
       await client.query('DELETE FROM group_devices WHERE group_id=$1 OR device_id=$2',[groupId,deviceId]);
-      await client.query('INSERT INTO group_devices(group_id,device_id,sim) VALUES($1,$2,$3) ON CONFLICT(group_id) DO UPDATE SET device_id=EXCLUDED.device_id,sim=EXCLUDED.sim',[groupId,deviceId,d.rows[0].slot||1]);
+      await client.query(
+        `INSERT INTO group_devices(group_id,device_id) VALUES($1,$2)
+         ON CONFLICT(group_id) DO UPDATE SET device_id=EXCLUDED.device_id,updated_at=now()`,
+        [groupId,deviceId]
+      );
+      await client.query(
+        `INSERT INTO group_configs(group_id,config)
+         VALUES($1, jsonb_build_object('simPreference', $2::int))
+         ON CONFLICT(group_id) DO UPDATE SET
+           config = COALESCE(group_configs.config,'{}'::jsonb) || jsonb_build_object('simPreference', $2::int),
+           updated_at=now()`,
+        [groupId, simPref]
+      );
       // same device also becomes SMS verifier for this group
       const smsDeviceKey='SMS-'+deviceId;
       const tokenHash = d.rows[0].device_token ? crypto.createHash('sha256').update(String(d.rows[0].device_token)).digest('hex') : null;
@@ -1762,16 +1778,20 @@ const HOST = process.env.HOST || '0.0.0.0';
 console.log('[LACOSTE AUTO API] A abrir porta', HOST + ':' + PORT, '…');
 console.log('[LACOSTE AUTO API] FCM ready:', !!fcmReady, '| project:', process.env.FIREBASE_PROJECT_ID || '(n/d)');
 
+// Reprocessar pedidos à espera de SMS (match atrasado)
+setInterval(()=>{reprocessWaitingPayments().catch(()=>{});}, 60*1000);
+setTimeout(()=>{reprocessWaitingPayments().catch(()=>{});}, 3000);
+
 let server;
 try {
-  server = setInterval(()=>{reprocessWaitingPayments().catch(()=>{});}, 60*1000);
-setTimeout(()=>{reprocessWaitingPayments().catch(()=>{});}, 3000);
-app.listen(PORT, HOST, () => {
+  server = app.listen(PORT, HOST, () => {
     console.log('[LACOSTE AUTO API] Servidor ativo em ' + HOST + ':' + PORT);
   });
-  server.on('error', (err) => {
-    console.error('[LACOSTE AUTO API] Erro ao abrir porta:', err?.message || err);
-  });
+  if (server && typeof server.on === 'function') {
+    server.on('error', (err) => {
+      console.error('[LACOSTE AUTO API] Erro ao abrir porta:', err?.message || err);
+    });
+  }
 } catch (err) {
   console.error('[LACOSTE AUTO API] Falha imediata no listen:', err?.message || err);
 }

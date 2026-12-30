@@ -41,7 +41,7 @@ export default function SmsScreen() {
   const [permReceive, setPermReceive] = useState<boolean | null>(null);
   const [permRead, setPermRead] = useState<boolean | null>(null);
   const fb = (t: string, e = false) => {
-    try { toastFb(String(t||''), !!e = false); } catch {}
+    try { toastFb(String(t || ''), !!e); } catch {}
  setMsg(t); setErr(e); };
 
   async function refreshPermissions() {
@@ -243,7 +243,6 @@ export default function SmsScreen() {
               fb('Teste ligação: ' + (e?.message || String(e)), true);
             }
           }}><Text style={L.btnT}>TESTAR LIGAÇÃO À API</Text></Pressable>
-          )}
 
           <Text style={{ color: tokenOk ? '#1a7f37' : '#b42318', fontWeight: '700', marginTop: 10, marginBottom: 6 }}>
             {tokenOk ? '✅' : '❌'} Token SMS guardado
